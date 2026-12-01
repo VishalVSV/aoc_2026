@@ -94,10 +94,21 @@ fn main() {
 
     // Day 1 
     day!(1, {
-        // Write a unit test using the sample.
+        use std::collections::HashMap;
 
-        println!("{}", sample);
-        sample_assert!(2,1);
+        // Write a unit test using the sample.
+        let mut nums = HashMap::new();
+
+        for line in sample.lines() {
+            let num = line.parse::<usize>().unwrap();
+            nums.entry(num).and_modify(|count| *count += 1).or_insert(1);
+        }
+
+        let mut sorted_nums: Vec<(usize, usize)> = nums.iter().map(|(a, b)| (*a, *b)).collect();
+
+        sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
+
+        sample_assert!(186276, sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
 
         println!("{}", data);
 
