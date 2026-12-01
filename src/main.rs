@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
@@ -7,12 +7,14 @@ fn main() {
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
 
+    let mut deductions;
+
     const ESC: char = 27 as char;
 
     macro_rules! p1 {
         ($ans: expr) => {
             let p1_time = timer.elapsed().expect("Couldn't calculate run time!");
-            println!("[{}] Part 1: {}", time_fmt!(p1_time), $ans); 
+            println!("[{}] Part 1: {}", time_fmt!(p1_time - deductions), $ans); 
             timer = SystemTime::now();
         }
     }
@@ -22,6 +24,19 @@ fn main() {
             let p2_time = timer.elapsed().expect("Couldn't calculate run time!");
             println!("[{}] Part 2: {}", time_fmt!(p2_time), $ans); 
             timer = SystemTime::now();
+        }
+    }
+
+    macro_rules! time {
+        ($body: block) => {
+            {
+                let timer = SystemTime::now();
+                $body;
+                for code_line in stringify!($body).lines() {
+                    println!("{}", code_line);
+                }
+                println!("Takes {}", time_fmt!(timer.elapsed().expect("Couldn't calculate run time!")).trim_start()); 
+            }
         }
     }
 
@@ -50,8 +65,18 @@ fn main() {
         }
     }
 
-    let mut sample = String::new();
+    let mut sample;
     let mut data;
+
+    macro_rules! sample {
+        ($body: block) => {
+            if sample != "" {
+                let sample_timer = SystemTime::now();
+                $body
+                deductions += sample_timer.elapsed().expect("Couldn't time sample!");
+            }
+        }
+    }
 
     macro_rules! day {
         ($day: expr, $body: expr) => {
@@ -60,11 +85,13 @@ fn main() {
                     timer = SystemTime::now();
                     if let Ok(raw_data) = std::fs::read_to_string(format!("./data/day_{}.txt", stringify!($day))) {
 
+                        deductions = Duration::from_secs(0);
 
                         if let Some((raw_sample, raw_data)) = raw_data.split_once("--end-sample") {
                             sample = raw_sample.trim_matches('\n').to_owned();
                             data = raw_data.trim_matches('\n').to_owned();
                         } else {
+                            sample = String::new();
                             data = raw_data.trim_matches('\n').to_owned();
                         }
 
@@ -92,28 +119,32 @@ fn main() {
 
     // }}}
 
-    // Day 1 
+    // Day 1 {{{ 
     day!(1, {
         use std::collections::HashMap;
 
         // Write a unit test using the sample.
-        let mut nums = HashMap::new();
+        let mut nums = HashMap::with_capacity(500);
+        let mut sorted_nums: Vec<(usize, usize)>;
+        let mut len;
 
-        for line in sample.lines() {
-            let num = line.parse::<usize>().unwrap();
-            nums.entry(num).and_modify(|count| *count += 1).or_insert(1);
-        }
+        sample!({
+            for line in sample.lines() {
+                let num = line.parse::<usize>().unwrap();
+                nums.entry(num).and_modify(|count| *count += 1).or_insert(1);
+            }
 
-        let mut sorted_nums: Vec<(usize, usize)> = nums.iter().map(|(a, b)| (*a, *b)).collect();
+            sorted_nums = nums.iter().map(|(a, b)| (*a, *b)).collect();
 
-        sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
+            sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
 
-        let mut len = sorted_nums.len();
-        
-        sample_assert!(186276, sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
-        sample_assert!(193050, sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
-        
-        nums.clear();
+            len = sorted_nums.len();
+            
+            sample_assert!(186276, sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
+            sample_assert!(193050, sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
+            
+            nums.clear();
+        });
 
         for line in data.lines() {
             let num = line.parse::<usize>().unwrap();
@@ -122,13 +153,13 @@ fn main() {
 
         sorted_nums = nums.iter().map(|(a, b)| (*a, *b)).collect();
         sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
-
         len = sorted_nums.len();
 
         p1!(sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
 
         p2!(sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
     });
+    // }}}
 
     // Hack to stop the compiler from complaining {{{
     _ = timer;
