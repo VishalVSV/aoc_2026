@@ -2,7 +2,9 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 2;
+    let current_day = 1;
+    let dont_run_samples = true;
+
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -70,7 +72,7 @@ fn main() {
 
     macro_rules! sample {
         ($body: block) => {
-            if sample != "" {
+            if !dont_run_samples && sample != "" {
                 let sample_timer = SystemTime::now();
                 $body
                     deductions += sample_timer.elapsed().expect("Couldn't time sample!");
@@ -161,6 +163,7 @@ fn main() {
     });
     // }}}
 
+    // Day 2 {{{
     day!(2, {
 
         // r: 0, o: 1, y: 2, g: 3, b: 4, v: 5
@@ -228,7 +231,7 @@ fn main() {
             distance_travelled = 0;
 
 
-            'outer: for ii in 0..instruction_len {
+            'outer: for _ in 0..instruction_len {
                 // Get best instruction
                 if instruction_counts[current_waypoint] > 0 {
                     distance_travelled += 6;
@@ -254,13 +257,11 @@ fn main() {
             instruction_counts[ins_to_num!(instruction)] += 1;
         }
 
-        println!("{:?}", instruction_counts);
-
         current_waypoint = 0;
         distance_travelled = 0;
 
 
-        'outer: for ii in 0..instruction_len {
+        'outer: for _ in 0..instruction_len {
             // Get best instruction
             if instruction_counts[current_waypoint] > 0 {
                 distance_travelled += 6;
@@ -280,6 +281,7 @@ fn main() {
 
         p2!(distance_travelled);
     });
+    // }}}
 
     // Hack to stop the compiler from complaining {{{
     _ = timer;
