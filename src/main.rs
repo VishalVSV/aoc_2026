@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 1;
+    let current_day = 2;
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -73,7 +73,7 @@ fn main() {
             if sample != "" {
                 let sample_timer = SystemTime::now();
                 $body
-                deductions += sample_timer.elapsed().expect("Couldn't time sample!");
+                    deductions += sample_timer.elapsed().expect("Couldn't time sample!");
             }
         }
     }
@@ -139,10 +139,10 @@ fn main() {
             sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
 
             len = sorted_nums.len();
-            
+
             sample_assert!(186276, sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
             sample_assert!(193050, sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
-            
+
             nums.clear();
         });
 
@@ -160,6 +160,126 @@ fn main() {
         p2!(sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
     });
     // }}}
+
+    day!(2, {
+
+        // r: 0, o: 1, y: 2, g: 3, b: 4, v: 5
+        macro_rules! ins_to_num {
+            ($a: expr) => {
+                match $a {
+                    'r' => 0,
+                    'o' => 1,
+                    'y' => 2,
+                    'g' => 3,
+                    'b' => 4,
+                    'v' => 5,
+                    _ => unreachable!()
+                }
+            }
+        }
+
+        let mut current_waypoint = 0;
+        let mut distance_travelled = 0;
+
+        sample!({
+            for instruction in sample.chars() {
+                let destination = ins_to_num!(instruction);
+
+                if destination > current_waypoint {
+                    distance_travelled += destination - current_waypoint;
+                    current_waypoint = destination;
+                } else {
+                    distance_travelled += destination + 6 - current_waypoint;
+                    current_waypoint = destination;
+                }
+            }
+
+            //sample_assert!(11, distance_travelled);
+            current_waypoint = 0;
+            distance_travelled = 0;
+        });
+
+        for instruction in data.chars() {
+            let destination = ins_to_num!(instruction);
+
+            if destination > current_waypoint {
+                distance_travelled += destination - current_waypoint;
+                current_waypoint = destination;
+            } else {
+                distance_travelled += destination + 6 - current_waypoint;
+                current_waypoint = destination;
+            }
+        }
+
+        p1!(distance_travelled);
+
+        // Count number of each instruction and then build the ideal instruction list
+
+        let mut instruction_counts = vec![0; 6];
+        let mut instruction_len = 0;
+        
+        sample!({
+            for instruction in sample.chars() {
+                instruction_len += 1;
+                instruction_counts[ins_to_num!(instruction)] += 1;
+            }
+
+            current_waypoint = 0;
+            distance_travelled = 0;
+
+
+            'outer: for ii in 0..instruction_len {
+                // Get best instruction
+                if instruction_counts[current_waypoint] > 0 {
+                    distance_travelled += 6;
+                    instruction_counts[current_waypoint] -= 1;
+                } else {
+                    for i in 1..6 {
+                        if instruction_counts[(current_waypoint + 6 - i) % 6] > 0 {
+                            // Next best instruction
+                            distance_travelled += 6 - i;
+                            current_waypoint = (current_waypoint + 6 - i) % 6;
+                            instruction_counts[current_waypoint] -= 1;
+                            continue 'outer;
+                        }
+                    }
+                }
+            }
+
+            sample_assert!(103, distance_travelled);
+        });
+
+        for instruction in data.chars() {
+            instruction_len += 1;
+            instruction_counts[ins_to_num!(instruction)] += 1;
+        }
+
+        println!("{:?}", instruction_counts);
+
+        current_waypoint = 0;
+        distance_travelled = 0;
+
+
+        'outer: for ii in 0..instruction_len {
+            // Get best instruction
+            if instruction_counts[current_waypoint] > 0 {
+                distance_travelled += 6;
+                instruction_counts[current_waypoint] -= 1;
+            } else {
+                for i in 1..6 {
+                    if instruction_counts[(current_waypoint + 6 - i) % 6] > 0 {
+                        // Next best instruction
+                        distance_travelled += 6 - i;
+                        current_waypoint = (current_waypoint + 6 - i) % 6;
+                        instruction_counts[current_waypoint] -= 1;
+                        continue 'outer;
+                    }
+                }
+            }
+        }
+
+        p2!(distance_travelled);
+    });
 
     // Hack to stop the compiler from complaining {{{
     _ = timer;
