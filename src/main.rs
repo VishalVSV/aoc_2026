@@ -13,7 +13,7 @@ fn main() {
 
     const ESC: char = 27 as char;
 
-    let mut is_sample = false;
+    let mut is_sample;
     let mut sample_ans_p1: Option<String> = None;
     let mut sample_ans_p2: Option<String> = None;
 
@@ -57,6 +57,7 @@ fn main() {
         }
     }
 
+    #[allow(unused_macros)]
     macro_rules! time {
         ($body: block) => {
             {
@@ -169,7 +170,7 @@ fn main() {
         // Write a unit test using the sample.
         let mut nums = HashMap::with_capacity(500);
         let mut sorted_nums: Vec<(usize, usize)>;
-        let mut len;
+        let len;
 
         for line in data.lines() {
             let num = line.parse::<usize>().unwrap();
@@ -312,10 +313,8 @@ fn main() {
 
         box_count = 0;
 
-        let mut iter_count = 0;
         for y in 0..height - 1 {
             for x in grid[y].iter() {
-                iter_count += 1;
                 // Second points
                 for y2 in y..std::cmp::min(height - 1, y + x + 1) {
                     let dy = y2 - y;
