@@ -1,9 +1,9 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = false;
+    let run_all_days = true;
     let current_day = 3;
-    let dont_run_samples = false;
+    let dont_run_samples = true;
 
 
     // Macros and whatnot {{{
@@ -118,6 +118,8 @@ fn main() {
             }
         }
     }
+
+    let total_time = SystemTime::now();
 
     // }}}
 
@@ -289,16 +291,24 @@ fn main() {
         let height = data.lines().count();
 
         let mut grid = Vec::new();
+        let mut cache_grid = Vec::new();
         let mut box_count = 0;
 
         for row in data.lines() {
             let mut row_vec = vec![];
+            cache_grid.push(row.chars().map(|c| c == '#').collect::<Vec<bool>>());
             for (i, c) in row.chars().enumerate() {
                 if c == '#' {
                     row_vec.push(i);
                 }
             }
             grid.push(row_vec);
+        }
+
+        macro_rules! is_tree {
+            ($x: expr, $y: expr) => {
+                cache_grid[$y][$x]
+            }
         }
 
         for y in 0..height-1 {
@@ -309,9 +319,9 @@ fn main() {
                     if y + box_size >= height {
                         break;
                     }
-                    if grid[y + box_size].contains(&tree_col) &&
-                        grid[y + box_size].contains(&(tree_col + box_size)) &&
-                            grid[y].contains(&(tree_col + box_size)) {
+                    if is_tree!(*tree_col, y + box_size) &&
+                        is_tree!(*tree_col + box_size, y + box_size) &&
+                            is_tree!(*tree_col + box_size, y) {
                                 box_count += 1;
                     }
                 }
@@ -333,10 +343,14 @@ fn main() {
                 // Second points
                 for y2 in y..height-1 {
                     for x2 in grid[y2].iter().filter(|xx| *xx > x) {
-                        iter_count += 1;
                         let dx = x2 - x;
                         let dy = y2 - y;
 
+                        if y2 + dx >= height {
+                            break;
+                        }
+
+                        iter_count += 1;
                         // Check if we are at a square.
                         // Rotation matrix is 
                         // [ 0 -1 ]
@@ -345,10 +359,9 @@ fn main() {
                         let is_square = *x2 >= dy
                             && *x2 - dy >= dx
                             && y2 + dx >= dy
-                            && y2 + dx < height
                             && y2 + dx - dy < height
-                            && grid[y2 + dx].contains(&(x2 - dy))
-                            && grid[y2 + dx - dy].contains(&(x2 - dy - dx));
+                            && is_tree!(x2 - dy, y2 + dx)
+                            && is_tree!(x2 - dy - dx, y2 + dx -dy);
 
                         if is_square {
                             box_count += 1;
@@ -364,5 +377,6 @@ fn main() {
 
     // Hack to stop the compiler from complaining {{{
     _ = timer;
+    println!("Total Time: {}", time_fmt!(total_time.elapsed().unwrap()));
     // }}}
 }
