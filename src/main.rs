@@ -1,7 +1,7 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = false;
+    let run_all_days = true;
     let current_day = 3;
     let dont_run_samples = true;
 
@@ -13,10 +13,26 @@ fn main() {
 
     const ESC: char = 27 as char;
 
+    let mut is_sample = false;
+    let mut sample_ans_p1: Option<String> = None;
+    let mut sample_ans_p2: Option<String> = None;
+
     macro_rules! p1 {
         ($ans: expr) => {
             let p1_time = timer.elapsed().expect("Couldn't calculate run time!");
-            println!("[{}] Part 1: {}", time_fmt!(p1_time - deductions), $ans); 
+            if !is_sample {
+                println!("[{}] Part 1: {} {}", time_fmt!(p1_time - deductions), $ans,
+                    if p1_time.as_millis() > 0 {
+                        format!("   +{} us", p1_time.as_micros() - p1_time.as_millis() * 1000)
+                    } else {
+                        format!("")
+                    }
+                ); 
+            } else {
+                if let Some(sample_ans_p1) = &sample_ans_p1 {
+                    sample_assert!(sample_ans_p1, $ans);
+                }
+            }
             timer = SystemTime::now();
         }
     }
@@ -24,13 +40,19 @@ fn main() {
     macro_rules! p2 {
         ($ans: expr) => {
             let p2_time = timer.elapsed().expect("Couldn't calculate run time!");
-            println!("[{}] Part 2: {} {}", time_fmt!(p2_time), $ans,
-                if p2_time.as_millis() > 0 {
-                    format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
-                } else {
-                    format!("")
+            if !is_sample {
+                println!("[{}] Part 2: {} {}", time_fmt!(p2_time), $ans,
+                    if p2_time.as_millis() > 0 {
+                        format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
+                    } else {
+                        format!("")
+                    }
+                ); 
+            } else {
+                if let Some(sample_ans_p2) = &sample_ans_p2 {
+                    sample_assert!(sample_ans_p2, $ans);
                 }
-            ); 
+            }
             timer = SystemTime::now();
         }
     }
@@ -50,11 +72,10 @@ fn main() {
 
     macro_rules! sample_assert {
         ($a: expr, $b: expr) => {
-            if $a == $b {
+            if format!("{}", $a) == format!("{}", $b) {
                 println!("         {ESC}[32mSample passes ✓{ESC}[0m");
             } else {
                 println!("         {ESC}[31mSample fails ❌ {ESC}[0mExpected {} got {}!", $a, $b);
-                break;
             }
         }
     }
@@ -73,19 +94,6 @@ fn main() {
         }
     }
 
-    let mut sample;
-    let mut data;
-
-    macro_rules! sample {
-        ($body: block) => {
-            if !dont_run_samples && sample != "" {
-                let sample_timer = SystemTime::now();
-                $body
-                    deductions += sample_timer.elapsed().expect("Couldn't time sample!");
-            }
-        }
-    }
-
     macro_rules! day {
         ($day: expr, $body: expr) => {
             {
@@ -95,25 +103,50 @@ fn main() {
 
                         deductions = Duration::from_secs(0);
 
-                        if let Some((raw_sample, raw_data)) = raw_data.split_once("--end-sample") {
-                            sample = raw_sample.trim_matches('\n').to_owned();
-                            data = raw_data.trim_matches('\n').to_owned();
-                        } else {
-                            sample = String::new();
-                            data = raw_data.trim_matches('\n').to_owned();
+                        let mut current_sample_ans_p1 = None;
+                        let mut current_sample_ans_p2 = None;
+                        let mut current_block = String::new();
+                        let mut samples = vec![];
+
+                        for line in raw_data.lines() {
+                            if let Some(tmp) = line.strip_prefix("--p1") {
+                                current_sample_ans_p1 = Some(tmp.trim().to_owned());
+                            } else if let Some(tmp) = line.strip_prefix("--p2") {
+                                current_sample_ans_p2 = Some(tmp.trim().to_owned());
+                            } else if line.starts_with("--end-sample") {
+                                samples.push((current_sample_ans_p1.clone(), current_sample_ans_p2.clone(), current_block.trim().to_owned()));
+                                current_block.clear();
+                                current_sample_ans_p1 = None;
+                                current_sample_ans_p2 = None;
+                            } else if line == "" {
+                                // NOOP
+                            } else {
+                                current_block.push_str(&format!("{}\n", line));
+                            }
                         }
+
+                        let actual_data = format!("{}", current_block.trim());
+
+                        println!("         {ESC}[1m{ESC}[4mDay {}:{ESC}[0m", stringify!($day));
+                        if !dont_run_samples {
+                        let mut sample_num = 1;
+                            for (p1_ans, p2_ans, sample) in samples {
+                                is_sample = true;
+                                sample_ans_p1 = p1_ans;
+                                sample_ans_p2 = p2_ans;
+                                println!("Running sample number {}", sample_num); 
+                                $body(sample.clone());    
+                                sample_num += 1;
+                            }
+                        }
+                        is_sample = false;
 
                         //println!("Sample: {}\n\nData: {}", sample, data);
 
                         let io_time = timer.elapsed().expect("Couldn't calculate I/O time!");
 
-                        println!("         {ESC}[1m{ESC}[4mDay {}:{ESC}[0m", stringify!($day));
                         timer = SystemTime::now();
-                        loop 
-                        { 
-                            $body; 
-                            break;
-                        }
+                        $body(actual_data.clone());
                         println!("[{}] I/O Time", time_fmt!(io_time))
 
                     } else {
@@ -130,31 +163,13 @@ fn main() {
     // }}}
 
     // Day 1 {{{ 
-    day!(1, {
+    day!(1, |data: String| {
         use std::collections::HashMap;
 
         // Write a unit test using the sample.
         let mut nums = HashMap::with_capacity(500);
         let mut sorted_nums: Vec<(usize, usize)>;
         let mut len;
-
-        sample!({
-            for line in sample.lines() {
-                let num = line.parse::<usize>().unwrap();
-                nums.entry(num).and_modify(|count| *count += 1).or_insert(1);
-            }
-
-            sorted_nums = nums.iter().map(|(a, b)| (*a, *b)).collect();
-
-            sorted_nums.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
-
-            len = sorted_nums.len();
-
-            sample_assert!(186276, sorted_nums[0].0 * sorted_nums[1].0 * sorted_nums[2].0);
-            sample_assert!(193050, sorted_nums[len - 1].0 * sorted_nums[len - 2].0 * sorted_nums[len - 3].0);
-
-            nums.clear();
-        });
 
         for line in data.lines() {
             let num = line.parse::<usize>().unwrap();
@@ -172,8 +187,7 @@ fn main() {
     // }}}
 
     // Day 2 {{{
-    day!(2, {
-
+    day!(2, |data: String| {
         // r: 0, o: 1, y: 2, g: 3, b: 4, v: 5
         macro_rules! ins_to_num {
             ($a: expr) => {
@@ -191,24 +205,6 @@ fn main() {
 
         let mut current_waypoint = 0;
         let mut distance_travelled = 0;
-
-        sample!({
-            for instruction in sample.chars() {
-                let destination = ins_to_num!(instruction);
-
-                if destination > current_waypoint {
-                    distance_travelled += destination - current_waypoint;
-                    current_waypoint = destination;
-                } else {
-                    distance_travelled += destination + 6 - current_waypoint;
-                    current_waypoint = destination;
-                }
-            }
-
-            //sample_assert!(11, distance_travelled);
-            current_waypoint = 0;
-            distance_travelled = 0;
-        });
 
         for instruction in data.chars() {
             let destination = ins_to_num!(instruction);
@@ -228,39 +224,8 @@ fn main() {
 
         let mut instruction_counts = vec![0; 6];
         let mut instruction_len = 0;
-        
-        sample!({
-            for instruction in sample.chars() {
-                instruction_len += 1;
-                instruction_counts[ins_to_num!(instruction)] += 1;
-            }
 
-            current_waypoint = 0;
-            distance_travelled = 0;
-
-
-            'outer: for _ in 0..instruction_len {
-                // Get best instruction
-                if instruction_counts[current_waypoint] > 0 {
-                    distance_travelled += 6;
-                    instruction_counts[current_waypoint] -= 1;
-                } else {
-                    for i in 1..6 {
-                        if instruction_counts[(current_waypoint + 6 - i) % 6] > 0 {
-                            // Next best instruction
-                            distance_travelled += 6 - i;
-                            current_waypoint = (current_waypoint + 6 - i) % 6;
-                            instruction_counts[current_waypoint] -= 1;
-                            continue 'outer;
-                        }
-                    }
-                }
-            }
-
-            sample_assert!(103, distance_travelled);
-        });
-
-        for instruction in data.chars() {
+       for instruction in data.chars() {
             instruction_len += 1;
             instruction_counts[ins_to_num!(instruction)] += 1;
         }
@@ -292,7 +257,7 @@ fn main() {
     // }}}
 
     // Day 3 {{{
-    day!(3, {
+    day!(3, |data: String| {
         let width = data.lines().next().unwrap().len();
         let height = data.lines().count();
 
@@ -301,8 +266,8 @@ fn main() {
         let mut box_count = 0;
 
         for row in data.lines() {
-            let mut row_vec = Vec::with_capacity(row.len());
-            let mut cache_row = Vec::with_capacity(row.len());
+            let mut row_vec = Vec::with_capacity(width);
+            let mut cache_row = Vec::with_capacity(width);
             //cache_grid.push(row.chars().map(|c| c == '#').collect::<Vec<bool>>());
             for (i, c) in row.chars().enumerate() {
                 if c == '#' {
@@ -338,7 +303,6 @@ fn main() {
                 }
                 i += 1;
             }
-
         }
 
         p1!(box_count);
@@ -351,7 +315,7 @@ fn main() {
         let mut iter_count = 0;
         for y in 0..height - 1 {
             for x in grid[y].iter() {
-                        iter_count += 1;
+                iter_count += 1;
                 // Second points
                 for y2 in y..std::cmp::min(height - 1, y + x + 1) {
                     let dy = y2 - y;
@@ -377,7 +341,6 @@ fn main() {
                 }
             }
         }
-        println!("{}", iter_count);
 
         p2!(box_count);
     });
