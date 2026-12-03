@@ -1,9 +1,9 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = true;
-    let current_day = 1;
-    let dont_run_samples = true;
+    let run_all_days = false;
+    let current_day = 3;
+    let dont_run_samples = false;
 
 
     // Macros and whatnot {{{
@@ -280,6 +280,39 @@ fn main() {
         }
 
         p2!(distance_travelled);
+    });
+    // }}}
+
+    // Day 3 {{{
+    day!(3, {
+        let width = data.lines().next().unwrap().len();
+        let height = data.lines().count();
+
+        let mut grid = Vec::new();
+        let mut box_count = 0;
+
+        for row in data.lines() {
+            grid.push(row.chars().collect::<Vec<char>>());
+        }
+
+        for y in 0..height-1 {
+            for x in 0..width-1 {
+                if grid[y][x] == '#' {
+                    for box_size in 1..(width - x) {
+                        if y + box_size >= height {
+                            break;
+                        }
+                        if grid[y + box_size][x] == '#' &&
+                           grid[y + box_size][x + box_size] == '#' &&
+                           grid[y][x + box_size] == '#' {
+                            box_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        p1!(box_count);
     });
     // }}}
 
