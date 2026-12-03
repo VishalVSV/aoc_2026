@@ -1,7 +1,7 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = true;
+    let run_all_days = false;
     let current_day = 3;
     let dont_run_samples = true;
 
@@ -24,7 +24,13 @@ fn main() {
     macro_rules! p2 {
         ($ans: expr) => {
             let p2_time = timer.elapsed().expect("Couldn't calculate run time!");
-            println!("[{}] Part 2: {}", time_fmt!(p2_time), $ans); 
+            println!("[{}] Part 2: {} {}", time_fmt!(p2_time), $ans,
+                if p2_time.as_millis() > 0 {
+                    format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
+                } else {
+                    format!("")
+                }
+            ); 
             timer = SystemTime::now();
         }
     }
@@ -290,18 +296,23 @@ fn main() {
         let width = data.lines().next().unwrap().len();
         let height = data.lines().count();
 
-        let mut grid = Vec::new();
-        let mut cache_grid = Vec::new();
+        let mut grid = Vec::with_capacity(height);
+        let mut cache_grid = Vec::with_capacity(height);
         let mut box_count = 0;
 
         for row in data.lines() {
-            let mut row_vec = vec![];
-            cache_grid.push(row.chars().map(|c| c == '#').collect::<Vec<bool>>());
+            let mut row_vec = Vec::with_capacity(row.len());
+            let mut cache_row = Vec::with_capacity(row.len());
+            //cache_grid.push(row.chars().map(|c| c == '#').collect::<Vec<bool>>());
             for (i, c) in row.chars().enumerate() {
                 if c == '#' {
                     row_vec.push(i);
+                    cache_row.push(true);
+                } else {
+                    cache_row.push(false);
                 }
             }
+            cache_grid.push(cache_row);
             grid.push(row_vec);
         }
 
@@ -340,27 +351,23 @@ fn main() {
         let mut iter_count = 0;
         for y in 0..height - 1 {
             for x in grid[y].iter() {
+                        iter_count += 1;
                 // Second points
-                for y2 in y..height-1 {
-                    for x2 in grid[y2].iter().filter(|xx| *xx > x) {
+                for y2 in y..std::cmp::min(height - 1, y + x + 1) {
+                    let dy = y2 - y;
+                    for x2 in grid[y2].iter().skip_while(|xx| *xx <= x || **xx < dy ) {
                         let dx = x2 - x;
-                        let dy = y2 - y;
 
                         if y2 + dx >= height {
                             break;
                         }
 
-                        iter_count += 1;
                         // Check if we are at a square.
                         // Rotation matrix is 
                         // [ 0 -1 ]
                         // [ 1  0 ]
                         // (x, y) -> (-y, x)
-                        let is_square = *x2 >= dy
-                            && *x2 - dy >= dx
-                            && y2 + dx >= dy
-                            && y2 + dx - dy < height
-                            && is_tree!(x2 - dy, y2 + dx)
+                        let is_square = is_tree!(x2 - dy, y2 + dx)
                             && is_tree!(x2 - dy - dx, y2 + dx -dy);
 
                         if is_square {
@@ -370,6 +377,7 @@ fn main() {
                 }
             }
         }
+        println!("{}", iter_count);
 
         p2!(box_count);
     });
