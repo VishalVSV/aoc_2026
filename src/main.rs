@@ -292,19 +292,65 @@ fn main() {
         let mut box_count = 0;
 
         for row in data.lines() {
-            grid.push(row.chars().collect::<Vec<char>>());
+            let mut row_vec = vec![];
+            for (i, c) in row.chars().enumerate() {
+                if c == '#' {
+                    row_vec.push(i);
+                }
+            }
+            grid.push(row_vec);
         }
 
         for y in 0..height-1 {
-            for x in 0..width-1 {
-                if grid[y][x] == '#' {
-                    for box_size in 1..(width - x) {
-                        if y + box_size >= height {
-                            break;
-                        }
-                        if grid[y + box_size][x] == '#' &&
-                           grid[y + box_size][x + box_size] == '#' &&
-                           grid[y][x + box_size] == '#' {
+            let mut i = 0;
+            for tree_col in grid[y].iter() {
+                for other_tree in grid[y].iter().skip(i + 1) {
+                    let box_size = other_tree - tree_col;
+                    if y + box_size >= height {
+                        break;
+                    }
+                    if grid[y + box_size].contains(&tree_col) &&
+                        grid[y + box_size].contains(&(tree_col + box_size)) &&
+                            grid[y].contains(&(tree_col + box_size)) {
+                                box_count += 1;
+                    }
+                }
+                i += 1;
+            }
+
+        }
+
+        p1!(box_count);
+
+        // Part 2. Assume every tree is the uppermost corner of the square. Only search the bottom
+        // right quadrant for second corners.
+
+        box_count = 0;
+
+        let mut iter_count = 0;
+        for y in 0..height - 1 {
+            for x in grid[y].iter() {
+                // Second points
+                for y2 in y..height-1 {
+                    for x2 in grid[y2].iter().filter(|xx| *xx > x) {
+                        iter_count += 1;
+                        let dx = x2 - x;
+                        let dy = y2 - y;
+
+                        // Check if we are at a square.
+                        // Rotation matrix is 
+                        // [ 0 -1 ]
+                        // [ 1  0 ]
+                        // (x, y) -> (-y, x)
+                        let is_square = *x2 >= dy
+                            && *x2 - dy >= dx
+                            && y2 + dx >= dy
+                            && y2 + dx < height
+                            && y2 + dx - dy < height
+                            && grid[y2 + dx].contains(&(x2 - dy))
+                            && grid[y2 + dx - dy].contains(&(x2 - dy - dx));
+
+                        if is_square {
                             box_count += 1;
                         }
                     }
@@ -312,7 +358,7 @@ fn main() {
             }
         }
 
-        p1!(box_count);
+        p2!(box_count);
     });
     // }}}
 
