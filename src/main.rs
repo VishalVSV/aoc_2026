@@ -1,9 +1,9 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = true;
-    let current_day = 3;
-    let dont_run_samples = true;
+    let run_all_days = false;
+    let current_day = 4;
+    let dont_run_samples = false;
 
 
     // Macros and whatnot {{{
@@ -342,6 +342,71 @@ fn main() {
         }
 
         p2!(box_count);
+    });
+    // }}}
+
+    // Day 4 {{{
+    day!(4, |data: String| {
+        if !is_sample {
+            return;
+        }
+
+        let mut res = 0;
+
+        for barcode in data.lines() {
+            let barcode = barcode.chars().collect::<Vec<char>>();
+            let barcode_len = barcode.len();
+
+            let mut minimal_length = barcode_len;
+            for ins_len in 1..barcode_len {
+                let mut mask = Vec::with_capacity(ins_len);
+                for i in 0..ins_len {
+                    mask.push(barcode[i]);
+                }
+
+                // Check if the mask is enough
+                let mut j = 0;
+                let mut matching = true;
+                while j < barcode_len {
+                    if j + mask.len() < barcode_len {
+                        let mut local_match = true;
+                        for i in 0..mask.len() {
+                            if mask[i] != '?' {
+                                local_match = local_match && (mask[i] == barcode[j+i]);
+                            } else {
+                                local_match = local_match && true;
+                                mask[i] = barcode[j + i];
+                            }
+                        }
+
+                        matching = matching && local_match;
+                    } else {
+                        let size = barcode_len - j;
+                        
+                        let mut local_match = true;
+                        for i in 0..size {
+                            if mask[i] != '?' {
+                                local_match = local_match && (mask[i] == barcode[j+i]);
+                            } else {
+                                local_match = local_match && true;
+                                mask[i] = barcode[j + i];
+                            }
+                        }
+
+                        matching = matching && local_match;
+
+                    }
+                    j += mask.len();
+                }
+                if matching {
+                    println!("Mask: {:?}", mask);
+                    minimal_length = ins_len;
+                    break;
+                }
+            }
+            println!("{:?} = {}\n", barcode, minimal_length);
+        }
+
     });
     // }}}
 
