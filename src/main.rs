@@ -1,10 +1,10 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = false;
+    let run_all_days = true;
     let current_day = 4;
-    let dont_run_samples = false;
-
+    let dont_run_samples = true;
+    let obfuscate_results = true;
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -17,11 +17,22 @@ fn main() {
     let mut sample_ans_p1: Option<String> = None;
     let mut sample_ans_p2: Option<String> = None;
 
+    macro_rules! obfuscate {
+        ($string: expr) => {
+            if obfuscate_results {
+                format!("######")
+            } else {
+                format!("{}", $string)
+            }
+        }
+    }
+
     macro_rules! p1 {
         ($ans: expr) => {
+            let ans = $ans;
             let p1_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
-                println!("[{}] Part 1: {} {}", time_fmt!(p1_time - deductions), $ans,
+                println!("[{}] Part 1: {} {}", time_fmt!(p1_time - deductions), obfuscate!(ans),
                     if p1_time.as_millis() > 0 {
                         format!("   +{} us", p1_time.as_micros() - p1_time.as_millis() * 1000)
                     } else {
@@ -30,7 +41,7 @@ fn main() {
                 ); 
             } else {
                 if let Some(sample_ans_p1) = &sample_ans_p1 {
-                    sample_assert!(sample_ans_p1, $ans);
+                    sample_assert!(sample_ans_p1, ans);
                 }
             }
             timer = SystemTime::now();
@@ -39,9 +50,10 @@ fn main() {
 
     macro_rules! p2 {
         ($ans: expr) => {
+            let ans = $ans;
             let p2_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
-                println!("[{}] Part 2: {} {}", time_fmt!(p2_time), $ans,
+                println!("[{}] Part 2: {} {}", time_fmt!(p2_time), obfuscate!(ans),
                     if p2_time.as_millis() > 0 {
                         format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
                     } else {
@@ -50,7 +62,7 @@ fn main() {
                 ); 
             } else {
                 if let Some(sample_ans_p2) = &sample_ans_p2 {
-                    sample_assert!(sample_ans_p2, $ans);
+                    sample_assert!(sample_ans_p2, ans);
                 }
             }
             timer = SystemTime::now();
@@ -347,66 +359,102 @@ fn main() {
 
     // Day 4 {{{
     day!(4, |data: String| {
-        if !is_sample {
-            return;
-        }
+
 
         let mut res = 0;
 
-        for barcode in data.lines() {
-            let barcode = barcode.chars().collect::<Vec<char>>();
-            let barcode_len = barcode.len();
+        let p2_barcode = data.replace("\n", "");
 
-            let mut minimal_length = barcode_len;
-            for ins_len in 1..barcode_len {
-                let mut mask = Vec::with_capacity(ins_len);
-                for i in 0..ins_len {
-                    mask.push(barcode[i]);
-                }
+        // Barcode solver {{{
+        macro_rules! solve_barcode { 
+            ($barcode: expr) => { 
+                {
+                    let barcode_main = $barcode.chars().collect::<Vec<char>>();
+                    let barcode_len = $barcode.len();
 
-                // Check if the mask is enough
-                let mut j = 0;
-                let mut matching = true;
-                while j < barcode_len {
-                    if j + mask.len() < barcode_len {
-                        let mut local_match = true;
-                        for i in 0..mask.len() {
-                            if mask[i] != '?' {
-                                local_match = local_match && (mask[i] == barcode[j+i]);
-                            } else {
-                                local_match = local_match && true;
-                                mask[i] = barcode[j + i];
-                            }
+                    let mut minimal_length = barcode_len;
+                    for ins_len in 1..barcode_len {
+                        let mut barcode = barcode_main.clone();
+                        let mut mask = Vec::with_capacity(ins_len);
+                        for i in 0..ins_len {
+                            mask.push(barcode[i]);
                         }
 
-                        matching = matching && local_match;
-                    } else {
-                        let size = barcode_len - j;
-                        
-                        let mut local_match = true;
-                        for i in 0..size {
-                            if mask[i] != '?' {
-                                local_match = local_match && (mask[i] == barcode[j+i]);
+                        // Check if the mask is enough
+                        let mut j = 0;
+                        let mut matching = true;
+                        while j < barcode_len {
+                            let mut local_match = true;
+                            if j + mask.len() < barcode_len {
+                                for i in 0..mask.len() {
+                                    if mask[i] != '?' && barcode[j + i] != '?'  {
+                                        local_match = local_match && (mask[i] == barcode[j+i]);
+                                    } else {
+                                        local_match = local_match && true;
+                                        if mask[i] == '?' {
+                                            mask[i] = barcode[j + i];
+                                        } else {
+                                            barcode[j + i] = mask[i];
+                                        }
+                                    }
+
+                                    if !local_match {
+                                        break;
+                                    }
+                                }
+
+                                //println!("{:?} {:?} {}", &mask[..], &barcode[j..j+mask.len()], local_match);
+
                             } else {
-                                local_match = local_match && true;
-                                mask[i] = barcode[j + i];
+                                let size = barcode_len - j;
+
+                                for i in 0..size {
+                                    if mask[i] != '?' && barcode[j + i] != '?' {
+                                        local_match = local_match && (mask[i] == barcode[j+i]);
+                                    } else {
+                                        local_match = local_match && true;
+                                        if mask[i] == '?' {
+                                            mask[i] = barcode[j + i];
+                                        } else {
+                                            barcode[j + i] = mask[i];
+                                        }
+                                    }
+                                    if !local_match {
+                                        break;
+                                    }
+                                }
+
+                                //println!("{:?} {:?} {}", &mask[0..size], &barcode[j..j+size], local_match);
+
+
                             }
+
+                            matching = matching && local_match;
+                            if !matching {
+                                break;
+                            }
+                            j += mask.len();
                         }
-
-                        matching = matching && local_match;
-
+                        if matching {
+                            minimal_length = ins_len;
+                            break;
+                        } 
                     }
-                    j += mask.len();
-                }
-                if matching {
-                    println!("Mask: {:?}", mask);
-                    minimal_length = ins_len;
-                    break;
+                    minimal_length
                 }
             }
-            println!("{:?} = {}\n", barcode, minimal_length);
+        } 
+        // }}}
+
+
+        for barcode in data.lines() { 
+            res += solve_barcode!(barcode);
         }
 
+        p1!(res);
+
+
+        p2!(solve_barcode!(p2_barcode));
     });
     // }}}
 
