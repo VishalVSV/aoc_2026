@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 4;
+    let current_day = 5;
     let dont_run_samples = true;
     let obfuscate_results = true;
 
@@ -160,8 +160,7 @@ fn main() {
 
                         timer = SystemTime::now();
                         $body(actual_data.clone());
-                        println!("[{}] I/O Time", time_fmt!(io_time))
-
+                        println!("[{}] I/O Time", time_fmt!(io_time));
                     } else {
                         println!("day_{}.txt missing in data!", stringify!($day));
                     }
@@ -369,63 +368,47 @@ fn main() {
         macro_rules! solve_barcode { 
             ($barcode: expr) => { 
                 {
-                    let barcode_main = $barcode.chars().collect::<Vec<char>>();
+                    let barcode = $barcode.chars().collect::<Vec<char>>();
                     let barcode_len = $barcode.len();
 
                     let mut minimal_length = barcode_len;
                     for ins_len in 1..barcode_len {
-                        let mut barcode = barcode_main.clone();
                         let mut mask = Vec::with_capacity(ins_len);
-                        for i in 0..ins_len {
-                            mask.push(barcode[i]);
-                        }
+                        mask.extend_from_slice(&barcode[0..ins_len]);
 
-                        // Check if the mask is enough
                         let mut j = 0;
                         let mut matching = true;
                         while j < barcode_len {
-                            let mut local_match = true;
-                            if j + mask.len() < barcode_len {
-                                for i in 0..mask.len() {
-                                    if mask[i] != '?' && barcode[j + i] != '?'  {
-                                        local_match = local_match && (mask[i] == barcode[j+i]);
-                                    } else {
-                                        local_match = local_match && true;
-                                        if mask[i] == '?' {
-                                            mask[i] = barcode[j + i];
-                                        } else {
-                                            barcode[j + i] = mask[i];
-                                        }
-                                    }
+                            let local_match;
 
-                                    if !local_match {
-                                        break;
+                            if j + mask.len() < barcode_len {
+                                // Alternate comparison code
+                                
+                                local_match = mask.iter().zip(&barcode[j..j+mask.len()]).all(|(a, b)| {
+                                    if *a != '?' && *b != '?' {
+                                        return *a == *b;
+                                    } else {
+                                        return true;
                                     }
+                                });
+
+                                if local_match {
+                                    mask.copy_from_slice(&barcode[j..j+ins_len]);
                                 }
 
                                 //println!("{:?} {:?} {}", &mask[..], &barcode[j..j+mask.len()], local_match);
-
                             } else {
                                 let size = barcode_len - j;
-
-                                for i in 0..size {
-                                    if mask[i] != '?' && barcode[j + i] != '?' {
-                                        local_match = local_match && (mask[i] == barcode[j+i]);
+ 
+                                local_match = mask[0..size].iter().zip(&barcode[j..j+size]).all(|(a, b)| {
+                                    if *a != '?' && *b != '?' {
+                                        return *a == *b;
                                     } else {
-                                        local_match = local_match && true;
-                                        if mask[i] == '?' {
-                                            mask[i] = barcode[j + i];
-                                        } else {
-                                            barcode[j + i] = mask[i];
-                                        }
+                                        return true;
                                     }
-                                    if !local_match {
-                                        break;
-                                    }
-                                }
+                                });
 
                                 //println!("{:?} {:?} {}", &mask[0..size], &barcode[j..j+size], local_match);
-
 
                             }
 
@@ -455,6 +438,147 @@ fn main() {
 
 
         p2!(solve_barcode!(p2_barcode));
+    });
+    // }}}
+
+    // Day 5 {{{
+    day!(5, |data: String| {
+        use std::collections::HashSet;
+
+        #[derive(Debug)]
+        enum MicrowaveButton {
+            Append(usize),
+            Multiply(usize),
+            Divide(usize),
+            Replace(String, String),
+            Octal,
+            Backspace
+        }
+
+    
+        macro_rules! apply_p2 {
+            ($button: expr, $num: expr) => {
+                {
+                    use MicrowaveButton::*;
+                    let res = match $button {
+                        Append(a) => $num * 10 + a,
+                        Multiply(a) => $num * a,
+                        Divide(a) => $num / a,
+                        Replace(a, with_b) => format!("{}", $num).replace(a, with_b).parse().unwrap(),
+                        Octal => {
+                            let mut dec_num = $num;
+                            let mut final_num = 0;
+                            let mut index = 1;
+
+                            while dec_num != 0 {
+                                final_num += (dec_num % 8) * index;
+                                index *= 10;
+                                dec_num /= 8;
+                            }
+
+                            final_num
+                        },
+                        Backspace => $num / 10
+                    };
+
+                    if res > 9999 {
+                        $num
+                    } else {
+                        res
+                    }
+                }
+            }
+        }
+
+        macro_rules! apply {
+            ($button: expr, $num: expr) => {
+                {
+                    use MicrowaveButton::*;
+                    match $button {
+                        Append(a) => $num * 10 + a,
+                        Multiply(a) => $num * a,
+                        Divide(a) => $num / a,
+                        Replace(a, with_b) => format!("{}", $num).replace(a, with_b).parse().unwrap(),
+                        Octal => {
+                            let mut dec_num = $num;
+                            let mut final_num = 0;
+                            let mut index = 1;
+
+                            while dec_num != 0 {
+                                final_num += (dec_num % 8) * index;
+                                index *= 10;
+                                dec_num /= 8;
+                            }
+
+                            final_num
+                        },
+                        Backspace => $num / 10
+                    }
+                }
+            }
+        }
+
+        let mut buttons = vec![];
+
+        for button in data.split_whitespace() {
+            let button = button.strip_circumfix('[', ']').unwrap();
+            if button == "oct" {
+                buttons.push(MicrowaveButton::Octal);
+            } else if button == "bksp" {
+                buttons.push(MicrowaveButton::Backspace);
+            } else if button.starts_with("*") {
+                buttons.push(MicrowaveButton::Multiply(button.strip_prefix("*").unwrap().parse().unwrap()));
+            } else if button.starts_with("/") {
+                buttons.push(MicrowaveButton::Divide(button.strip_prefix("/").unwrap().parse().unwrap())); 
+            } else if button.contains("->") {
+                let (left, right) = button.split_once("->").unwrap(); 
+                buttons.push(MicrowaveButton::Replace(left.to_owned(), right.to_owned()));
+            } else {
+                buttons.push(MicrowaveButton::Append(button.parse().unwrap()));
+            }
+        }
+
+
+        let mut unique_numbers = HashSet::new();
+        let mut working_stack = vec![(0, 0)];
+
+        unique_numbers.insert(0); 
+
+        while working_stack.len() > 0 {
+            let (buttons_pressed, current_number) = working_stack.pop().unwrap();
+
+            if buttons_pressed > 2 {
+                continue;
+            }
+
+            for btn in buttons.iter() {
+                let new_number = apply!(btn, current_number);
+                unique_numbers.insert(new_number); 
+                working_stack.push((buttons_pressed + 1, new_number));
+            }
+        }
+
+        p1!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
+    
+        unique_numbers.clear();
+        working_stack = vec![(0, 0)];
+
+        unique_numbers.insert(0);
+
+        while working_stack.len() > 0 {
+            let (_, current_number) = working_stack.pop().unwrap();
+
+            for btn in buttons.iter() {
+                let new_number = apply_p2!(btn, current_number);
+
+                if unique_numbers.insert(new_number) {
+                    working_stack.push((0, new_number));
+                }
+            }
+        }
+
+        p2!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
+        
     });
     // }}}
 
