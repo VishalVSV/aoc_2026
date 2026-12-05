@@ -2,9 +2,9 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 5;
+    let current_day = 4;
     let dont_run_samples = true;
-    let obfuscate_results = true;
+    let obfuscate_results = false;
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -372,8 +372,9 @@ fn main() {
                     let barcode_len = $barcode.len();
 
                     let mut minimal_length = barcode_len;
+                    let mut mask = Vec::with_capacity(barcode_len);
                     for ins_len in 1..barcode_len {
-                        let mut mask = Vec::with_capacity(ins_len);
+                        mask.clear();
                         mask.extend_from_slice(&barcode[0..ins_len]);
 
                         let mut j = 0;
@@ -456,7 +457,7 @@ fn main() {
         }
 
     
-        macro_rules! apply_p2 {
+        macro_rules! apply_p2 { // {{{
             ($button: expr, $num: expr) => {
                 {
                     use MicrowaveButton::*;
@@ -487,10 +488,10 @@ fn main() {
                         res
                     }
                 }
-            }
-        }
+            } 
+        } // }}}
 
-        macro_rules! apply {
+        macro_rules! apply { // {{{
             ($button: expr, $num: expr) => {
                 {
                     use MicrowaveButton::*;
@@ -516,7 +517,7 @@ fn main() {
                     }
                 }
             }
-        }
+        } // }}}
 
         let mut buttons = vec![];
 
@@ -559,26 +560,29 @@ fn main() {
         }
 
         p1!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
-    
-        unique_numbers.clear();
-        working_stack = vec![(0, 0)];
 
-        unique_numbers.insert(0);
+        let mut working_stack = vec![0];
+
+        let mut possible_numbers = [false; 10_000];
+
+        let mut p2_ans = 0;
 
         while working_stack.len() > 0 {
-            let (_, current_number) = working_stack.pop().unwrap();
+            let current_number = working_stack.pop().unwrap();
 
             for btn in buttons.iter() {
                 let new_number = apply_p2!(btn, current_number);
 
-                if unique_numbers.insert(new_number) {
-                    working_stack.push((0, new_number));
+                if !possible_numbers[new_number] {
+                    p2_ans += new_number;
+                    possible_numbers[new_number] = true;
+                    working_stack.push(new_number);
                 }
             }
         }
 
-        p2!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
-        
+        p2!(p2_ans);
+
     });
     // }}}
 
