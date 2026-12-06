@@ -2,9 +2,9 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 4;
+    let current_day = 6;
     let dont_run_samples = true;
-    let obfuscate_results = false;
+    let obfuscate_results = true;
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -158,9 +158,10 @@ fn main() {
 
                         let io_time = timer.elapsed().expect("Couldn't calculate I/O time!");
 
+                        let tmp_data = actual_data.clone();
                         timer = SystemTime::now();
-                        $body(actual_data.clone());
-                        println!("[{}] I/O Time", time_fmt!(io_time));
+                        $body(tmp_data);
+                        println!("[{}] I/O Time {}", time_fmt!(io_time), lines);
                     } else {
                         println!("day_{}.txt missing in data!", stringify!($day));
                     }
@@ -583,6 +584,202 @@ fn main() {
 
         p2!(p2_ans);
 
+    });
+    // }}}
+
+    // Day 6 {{{
+    day!(6, |data: String| {
+        use std::collections::{HashMap, VecDeque, HashSet};
+
+        let mut connections: HashMap<usize, Vec<usize>> = HashMap::new();
+        
+        for conn in data.lines() {
+            let (left, right) = conn.split_once("-").unwrap();
+            let left = left.parse().unwrap();
+
+            for right_conn in right.split(',').map(|a| a.parse().unwrap()) {
+                connections.entry(right_conn).and_modify(|list| list.push(left)).or_insert(vec![left]);
+            }
+
+            let mut right = right.split(',').map(|a| a.parse().unwrap());
+
+            connections.entry(left).and_modify(|list| list.extend(&mut right)).or_insert(right.collect());
+        }
+
+        let mut corners: Vec<usize> = Vec::with_capacity(4);
+        let mut edges: Vec<usize> = Vec::new();
+        let mut inside: Vec<usize> = Vec::new();
+        corners.extend(connections.iter().filter(|(k, v)| {
+            if v.len() == 3 {
+                edges.push(**k);
+            } else if v.len() == 4 {
+                inside.push(**k);
+            }
+            v.len() == 2
+        }).map(|(k, _)| k));
+
+        macro_rules! is_corner {
+            ($a: expr) => {
+                corners.contains($a)
+            }
+        }
+
+        macro_rules! is_edge {
+            ($a: expr) => {
+                edges.contains($a)
+            }
+        }
+
+        let start_corner = corners[0];
+        let (adjacent_corner, orthogonal_corner, edge_length) = {
+            let first;
+            let mut last = start_corner;
+            macro_rules! next {
+                ($a: expr) => { 
+                    {
+                        let mut a = 0;
+                        for c in connections[&$a].iter() {
+                            if *c != last && (is_corner!(c) || is_edge!(c)) {
+                                last = $a;
+                                a = *c;
+                                break;
+                            }
+                        }
+                        a
+                    }
+                }
+            }
+
+
+            let mut current = next!(last);
+
+            first = current;
+
+            let mut len = 1;
+
+            while !is_corner!(&current) {
+                len += 1;
+                current = next!(current);
+            }
+
+            let adjacent = current;
+
+            last = start_corner;
+            current = *connections[&start_corner].iter().filter(|a| **a != first).next().unwrap();
+
+            while !is_corner!(&current) {
+                current = next!(current);
+            }
+
+            (adjacent, current, len)
+        };
+
+        let mut first_corner_diagonal = HashSet::new();
+
+        let mut queue = VecDeque::new();
+        let mut visited = HashSet::new();
+        queue.push_back((0, corners[0]));
+
+        while queue.len() > 0 {
+            let (dist, current) = queue.pop_front().unwrap();
+
+            if dist == edge_length {
+                first_corner_diagonal.insert(current);
+            } else {
+                visited.insert(current);
+                queue.extend(connections[&current].iter().filter(|a| visited.insert(**a)).map(|a| (dist + 1, *a)));
+            }
+        }
+
+        visited.clear();
+        queue.push_back((0, adjacent_corner));
+
+        while queue.len() > 0 {
+            let (dist, current) = queue.pop_front().unwrap();
+
+            if dist == edge_length {
+                if first_corner_diagonal.contains(&current) {
+                    p1!(current);
+                    break;
+                }
+            } else {
+                visited.insert(current);
+                queue.extend(connections[&current].iter().filter(|a| visited.insert(**a)).map(|a| (dist + 1, *a)));
+            }
+        }
+
+        // ID 1: (47,30)
+        // ID 2: (29,59)
+        // ID 3: (56,35)
+        
+        macro_rules! distance_between {
+            ($a: expr, $b:expr) => {
+                {
+                    let mut queue = VecDeque::new();
+                    let mut visited = HashSet::new();
+                    queue.push_back((0, $a));
+
+                    let mut distance = 0;
+
+                    while queue.len() > 0 {
+                        let (dist, current) = queue.pop_front().unwrap();
+
+                        if current == $b {
+                            distance = dist;
+                            break;
+                        } else {
+                            visited.insert(current);
+                            queue.extend(connections[&current].iter().filter(|a| visited.insert(**a)).map(|a| (dist + 1, *a)));
+                        }
+                    }
+                    distance
+                }
+            }
+        }
+
+
+        let (id1_x, id1_y);
+        let (id2_x, id2_y);
+
+        if is_sample {
+            (id1_x, id1_y) = (11isize, 20isize);
+            (id2_x, id2_y) = (10isize, 22isize);
+        } else {
+            (id1_x, id1_y) = (47, 30);
+            (id2_x, id2_y) = (29, 59);
+        }
+
+        macro_rules! local_coord {
+            ($id: expr) => {
+                {
+                    let dist1 = distance_between!(corners[0], $id);
+                    let dist2 = distance_between!(adjacent_corner, $id);
+                    let dist3 = distance_between!(orthogonal_corner, $id);
+
+                    let x1 = (edge_length + dist1 - dist2) / 2;
+                    let y1 = (edge_length + dist1 - dist3) / 2;
+
+                    (x1, y1)
+                }
+            }
+        }
+
+        let (mut lx1,mut ly1): (isize, isize) = local_coord!(1);
+        let (mut lx2,mut ly2) = local_coord!(2);
+        let (mut lx, mut ly) = local_coord!(if is_sample { 7 } else { 2026 } );
+
+        if (lx1 - lx2).abs() == (id1_y - id2_y).abs() {
+            std::mem::swap(&mut lx1,&mut ly1);
+            std::mem::swap(&mut lx2,&mut ly2);
+            std::mem::swap(&mut lx,&mut ly);
+        }
+
+        let ax = (lx1 - lx2) / (id1_x - id2_x);
+        let ay = (ly1 - ly2) / (id1_y - id2_y);
+
+        let (cx, cy) = (id1_x - ax * lx1, id1_y - ay * ly1);
+
+        p2!(format!("{},{}", lx + cx, ly + cy));
     });
     // }}}
 
