@@ -17,6 +17,12 @@ fn main() {
     let mut sample_ans_p1: Option<String> = None;
     let mut sample_ans_p2: Option<String> = None;
 
+    let mut p1_time = Duration::from_secs(0);
+    let mut p2_time = Duration::from_secs(0);
+
+    let mut max_ms = 0.0;
+    let mut stats = vec![];
+
     macro_rules! obfuscate {
         ($string: expr) => {
             if obfuscate_results {
@@ -30,14 +36,19 @@ fn main() {
     macro_rules! p1 {
         ($ans: expr) => {
             let ans = $ans;
-            let p1_time = timer.elapsed().expect("Couldn't calculate run time!");
+            p1_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
+                max_ms = if max_ms > p1_time.as_micros() as f64 / 1000.0 {
+                    max_ms
+                } else {
+                    p1_time.as_micros() as f64 / 1000.0
+                };
                 println!("[{}] Part 1: {} {}", time_fmt!(p1_time - deductions), obfuscate!(ans),
-                    if p1_time.as_millis() > 0 {
-                        format!("   +{} us", p1_time.as_micros() - p1_time.as_millis() * 1000)
-                    } else {
-                        format!("")
-                    }
+                if p1_time.as_millis() > 0 {
+                    format!("   +{} us", p1_time.as_micros() - p1_time.as_millis() * 1000)
+                } else {
+                    format!("")
+                }
                 ); 
             } else {
                 if let Some(sample_ans_p1) = &sample_ans_p1 {
@@ -51,14 +62,19 @@ fn main() {
     macro_rules! p2 {
         ($ans: expr) => {
             let ans = $ans;
-            let p2_time = timer.elapsed().expect("Couldn't calculate run time!");
+            p2_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
+                max_ms = if max_ms > p2_time.as_micros() as f64 / 1000.0 {
+                    max_ms
+                } else {
+                    p2_time.as_micros() as f64 / 1000.0
+                }; 
                 println!("[{}] Part 2: {} {}", time_fmt!(p2_time), obfuscate!(ans),
-                    if p2_time.as_millis() > 0 {
-                        format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
-                    } else {
-                        format!("")
-                    }
+                if p2_time.as_millis() > 0 {
+                    format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
+                } else {
+                    format!("")
+                }
                 ); 
             } else {
                 if let Some(sample_ans_p2) = &sample_ans_p2 {
@@ -142,7 +158,7 @@ fn main() {
 
                         println!("         {ESC}[1m{ESC}[4mDay {}:{ESC}[0m", stringify!($day));
                         if !dont_run_samples {
-                        let mut sample_num = 1;
+                            let mut sample_num = 1;
                             for (p1_ans, p2_ans, sample) in samples {
                                 is_sample = true;
                                 sample_ans_p1 = p1_ans;
@@ -161,7 +177,12 @@ fn main() {
                         let tmp_data = actual_data.clone();
                         timer = SystemTime::now();
                         $body(tmp_data);
-                        println!("[{}] I/O Time {}", time_fmt!(io_time), lines);
+                        println!("[{}] I/O Time", time_fmt!(io_time));
+                        stats.push(DayStats {
+                            p1_time,
+                            p2_time,
+                            day: $day
+                        });
                     } else {
                         println!("day_{}.txt missing in data!", stringify!($day));
                     }
@@ -238,7 +259,7 @@ fn main() {
         let mut instruction_counts = vec![0; 6];
         let mut instruction_len = 0;
 
-       for instruction in data.chars() {
+        for instruction in data.chars() {
             instruction_len += 1;
             instruction_counts[ins_to_num!(instruction)] += 1;
         }
@@ -385,7 +406,7 @@ fn main() {
 
                             if j + mask.len() < barcode_len {
                                 // Alternate comparison code
-                                
+
                                 local_match = mask.iter().zip(&barcode[j..j+mask.len()]).all(|(a, b)| {
                                     if *a != '?' && *b != '?' {
                                         return *a == *b;
@@ -401,7 +422,7 @@ fn main() {
                                 //println!("{:?} {:?} {}", &mask[..], &barcode[j..j+mask.len()], local_match);
                             } else {
                                 let size = barcode_len - j;
- 
+
                                 local_match = mask[0..size].iter().zip(&barcode[j..j+size]).all(|(a, b)| {
                                     if *a != '?' && *b != '?' {
                                         return *a == *b;
@@ -457,7 +478,7 @@ fn main() {
             Backspace
         }
 
-    
+
         macro_rules! apply_p2 { // {{{
             ($button: expr, $num: expr) => {
                 {
@@ -492,97 +513,97 @@ fn main() {
             } 
         } // }}}
 
-        macro_rules! apply { // {{{
-            ($button: expr, $num: expr) => {
-                {
-                    use MicrowaveButton::*;
-                    match $button {
-                        Append(a) => $num * 10 + a,
-                        Multiply(a) => $num * a,
-                        Divide(a) => $num / a,
-                        Replace(a, with_b) => format!("{}", $num).replace(a, with_b).parse().unwrap(),
-                        Octal => {
-                            let mut dec_num = $num;
-                            let mut final_num = 0;
-                            let mut index = 1;
+    macro_rules! apply { // {{{
+        ($button: expr, $num: expr) => {
+            {
+                use MicrowaveButton::*;
+                match $button {
+                    Append(a) => $num * 10 + a,
+                    Multiply(a) => $num * a,
+                    Divide(a) => $num / a,
+                    Replace(a, with_b) => format!("{}", $num).replace(a, with_b).parse().unwrap(),
+                    Octal => {
+                        let mut dec_num = $num;
+                        let mut final_num = 0;
+                        let mut index = 1;
 
-                            while dec_num != 0 {
-                                final_num += (dec_num % 8) * index;
-                                index *= 10;
-                                dec_num /= 8;
-                            }
+                        while dec_num != 0 {
+                            final_num += (dec_num % 8) * index;
+                            index *= 10;
+                            dec_num /= 8;
+                        }
 
-                            final_num
-                        },
-                        Backspace => $num / 10
+                        final_num
+                    },
+                    Backspace => $num / 10
                     }
-                }
-            }
-        } // }}}
-
-        let mut buttons = vec![];
-
-        for button in data.split_whitespace() {
-            let button = button.strip_circumfix('[', ']').unwrap();
-            if button == "oct" {
-                buttons.push(MicrowaveButton::Octal);
-            } else if button == "bksp" {
-                buttons.push(MicrowaveButton::Backspace);
-            } else if button.starts_with("*") {
-                buttons.push(MicrowaveButton::Multiply(button.strip_prefix("*").unwrap().parse().unwrap()));
-            } else if button.starts_with("/") {
-                buttons.push(MicrowaveButton::Divide(button.strip_prefix("/").unwrap().parse().unwrap())); 
-            } else if button.contains("->") {
-                let (left, right) = button.split_once("->").unwrap(); 
-                buttons.push(MicrowaveButton::Replace(left.to_owned(), right.to_owned()));
-            } else {
-                buttons.push(MicrowaveButton::Append(button.parse().unwrap()));
             }
         }
+    } // }}}
+
+    let mut buttons = vec![];
+
+    for button in data.split_whitespace() {
+        let button = button.strip_circumfix('[', ']').unwrap();
+        if button == "oct" {
+            buttons.push(MicrowaveButton::Octal);
+        } else if button == "bksp" {
+            buttons.push(MicrowaveButton::Backspace);
+        } else if button.starts_with("*") {
+            buttons.push(MicrowaveButton::Multiply(button.strip_prefix("*").unwrap().parse().unwrap()));
+        } else if button.starts_with("/") {
+            buttons.push(MicrowaveButton::Divide(button.strip_prefix("/").unwrap().parse().unwrap())); 
+        } else if button.contains("->") {
+            let (left, right) = button.split_once("->").unwrap(); 
+            buttons.push(MicrowaveButton::Replace(left.to_owned(), right.to_owned()));
+        } else {
+            buttons.push(MicrowaveButton::Append(button.parse().unwrap()));
+        }
+    }
 
 
-        let mut unique_numbers = HashSet::new();
-        let mut working_stack = vec![(0, 0)];
+    let mut unique_numbers = HashSet::new();
+    let mut working_stack = vec![(0, 0)];
 
-        unique_numbers.insert(0); 
+    unique_numbers.insert(0); 
 
-        while working_stack.len() > 0 {
-            let (buttons_pressed, current_number) = working_stack.pop().unwrap();
+    while working_stack.len() > 0 {
+        let (buttons_pressed, current_number) = working_stack.pop().unwrap();
 
-            if buttons_pressed > 2 {
-                continue;
-            }
-
-            for btn in buttons.iter() {
-                let new_number = apply!(btn, current_number);
-                unique_numbers.insert(new_number); 
-                working_stack.push((buttons_pressed + 1, new_number));
-            }
+        if buttons_pressed > 2 {
+            continue;
         }
 
-        p1!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
+        for btn in buttons.iter() {
+            let new_number = apply!(btn, current_number);
+            unique_numbers.insert(new_number); 
+            working_stack.push((buttons_pressed + 1, new_number));
+        }
+    }
 
-        let mut working_stack = vec![0];
+    p1!(unique_numbers.iter().fold(0, |sum, &elem| sum + elem));
 
-        let mut possible_numbers = [false; 10_000];
+    let mut working_stack = vec![0];
 
-        let mut p2_ans = 0;
+    let mut possible_numbers = [false; 10_000];
 
-        while working_stack.len() > 0 {
-            let current_number = working_stack.pop().unwrap();
+    let mut p2_ans = 0;
 
-            for btn in buttons.iter() {
-                let new_number = apply_p2!(btn, current_number);
+    while working_stack.len() > 0 {
+        let current_number = working_stack.pop().unwrap();
 
-                if !possible_numbers[new_number] {
-                    p2_ans += new_number;
-                    possible_numbers[new_number] = true;
-                    working_stack.push(new_number);
-                }
+        for btn in buttons.iter() {
+            let new_number = apply_p2!(btn, current_number);
+
+            if !possible_numbers[new_number] {
+                p2_ans += new_number;
+                possible_numbers[new_number] = true;
+                working_stack.push(new_number);
             }
         }
+    }
 
-        p2!(p2_ans);
+    p2!(p2_ans);
 
     });
     // }}}
@@ -592,7 +613,7 @@ fn main() {
         use std::collections::{HashMap, VecDeque, HashSet};
 
         let mut connections: HashMap<usize, Vec<usize>> = HashMap::new();
-        
+
         for conn in data.lines() {
             let (left, right) = conn.split_once("-").unwrap();
             let left = left.parse().unwrap();
@@ -711,7 +732,7 @@ fn main() {
         // ID 1: (47,30)
         // ID 2: (29,59)
         // ID 3: (56,35)
-        
+
         macro_rules! distance_between {
             ($a: expr, $b:expr) => {
                 {
@@ -783,8 +804,69 @@ fn main() {
     });
     // }}}
 
-    // Hack to stop the compiler from complaining {{{
+    // Final stats {{{
     _ = timer;
-    println!("Total Time: {}", time_fmt!(total_time.elapsed().unwrap()));
+    println!("Total Time: {}\n", time_fmt!(total_time.elapsed().unwrap()));
+
+    if run_all_days {
+        // 1 2 3 1  1  
+        //        0  1
+        max_ms += 0.01;
+
+        print!("Part 1: ");
+        for stat in stats.iter() { 
+            let p1_time = stat.p1_time.as_micros() as f64 / 1000.0;
+
+            let frac = ((p1_time / max_ms) * 8.0).floor() as u32;
+
+            print!("{}", char::from_u32(0x2581 + frac).unwrap()); 
+        }
+        print!("\n        ");
+        for stat in stats.iter() {
+            if stat.day < 10 {
+                print!("{}", stat.day);
+            } else {
+                print!("{}", stat.day / 10);
+            }
+        }
+        print!("\n         ");
+        for stat in stats.iter() {
+            if stat.day >= 10 {
+                print!("{}", stat.day - (stat.day / 10) * 10);
+            } else {
+                print!(" ");
+            }
+        }
+
+        print!("\n\nPart 2: ");
+        for stat in stats.iter() {
+            let p2_time = stat.p2_time.as_micros() as f64 / 1000.0;
+            let frac = ((p2_time / max_ms) * 8.0).floor() as u32;
+            print!("{}",char::from_u32(0x2581 + frac).unwrap()); 
+        }
+        print!("\n        ");
+        for stat in stats.iter() {
+            if stat.day < 10 {
+                print!("{}", stat.day);
+            } else {
+                print!("{}", stat.day / 10);
+            }
+        }
+        print!("\n         ");
+        for stat in stats.iter() {
+            if stat.day >= 10 {
+                print!("{}", stat.day - (stat.day / 10) * 10);
+            } else {
+                print!(" ");
+            }
+        }
+        println!();
+    }
     // }}}
+}
+
+struct DayStats {
+    p1_time: Duration,
+    p2_time: Duration,
+    day: usize
 }
