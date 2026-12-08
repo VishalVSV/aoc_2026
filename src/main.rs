@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 6;
+    let current_day = 7;
     let dont_run_samples = true;
     let obfuscate_results = true;
 
@@ -20,8 +20,6 @@ fn main() {
     let mut p1_time = Duration::from_secs(0);
     let mut p2_time = Duration::from_secs(0);
 
-    let mut max_ms = 0.0;
-    let mut stats = vec![];
 
     macro_rules! obfuscate {
         ($string: expr) => {
@@ -38,11 +36,6 @@ fn main() {
             let ans = $ans;
             p1_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
-                max_ms = if max_ms > p1_time.as_micros() as f64 / 1000.0 {
-                    max_ms
-                } else {
-                    p1_time.as_micros() as f64 / 1000.0
-                };
                 println!("[{}] Part 1: {} {}", time_fmt!(p1_time - deductions), obfuscate!(ans),
                 if p1_time.as_millis() > 0 {
                     format!("   +{} us", p1_time.as_micros() - p1_time.as_millis() * 1000)
@@ -64,11 +57,6 @@ fn main() {
             let ans = $ans;
             p2_time = timer.elapsed().expect("Couldn't calculate run time!");
             if !is_sample {
-                max_ms = if max_ms > p2_time.as_micros() as f64 / 1000.0 {
-                    max_ms
-                } else {
-                    p2_time.as_micros() as f64 / 1000.0
-                }; 
                 println!("[{}] Part 2: {} {}", time_fmt!(p2_time), obfuscate!(ans),
                 if p2_time.as_millis() > 0 {
                     format!("   +{} us", p2_time.as_micros() - p2_time.as_millis() * 1000)
@@ -178,11 +166,6 @@ fn main() {
                         timer = SystemTime::now();
                         $body(tmp_data);
                         println!("[{}] I/O Time", time_fmt!(io_time));
-                        stats.push(DayStats {
-                            p1_time,
-                            p2_time,
-                            day: $day
-                        });
                     } else {
                         println!("day_{}.txt missing in data!", stringify!($day));
                     }
@@ -804,69 +787,201 @@ fn main() {
     });
     // }}}
 
+    // Day 7 {{{
+    day!(7, |data: String| {
+        use std::collections::HashMap;
+
+        #[derive(Debug, Clone)]
+        enum Instruction {
+            Absolute((isize, isize)),
+            Relative(String, (isize, isize)),
+            Between(String, String), // c = (a + b) / 2
+        }
+
+        let mut variables = HashMap::new();
+
+        let mut ins_list = vec![];
+
+        macro_rules! register_variable {
+            ($a: expr) => {
+                if !variables.contains_key(&$a) {
+                    variables.insert($a, variables.len());
+                }
+            }
+        }
+
+        for ins in data.lines() {
+            if let Some((location, instruction)) = ins.split_once(" is between ") {
+                let (a, b) = instruction.split_once(" and ").unwrap();
+
+                let ins = Instruction::Between(a.to_owned(), b.to_owned());
+
+                register_variable!(a.to_owned());
+                register_variable!(b.to_owned());
+                register_variable!(location.to_owned());
+
+                ins_list.push((location.to_owned(), ins));
+            } else if let Some((location, instruction)) = ins.split_once(" is at ") {
+                let (x, y) = instruction.split_once(",").unwrap();
+ 
+                let ins = Instruction::Absolute((x.parse().unwrap(), y.parse().unwrap()));
+                
+                register_variable!(location.to_owned());
+
+                ins_list.push((location.to_owned(), ins));
+            } else if let Some((location, instruction)) = ins.split_once(" is ") {
+                let (offset, rel) = instruction.split_once(" from ").unwrap();
+                let (x, y) = offset.split_once(",").unwrap();
+
+                let ins = Instruction::Relative(rel.to_owned(), (x.parse().unwrap(), y.parse().unwrap()));
+                
+                register_variable!(rel.to_owned());
+                register_variable!(location.to_owned());
+                
+                ins_list.push((location.to_owned(), ins));
+            } else {
+                unreachable!();
+            }
+        }
+
+        let n = 2 * variables.len();
+        
+        let mut matrix: Vec<Vec<f64>> = vec![vec![0.0; n]; ins_list.len() * 2];
+        let mut rhs = Vec::with_capacity(1000);
+
+        let mut ir = 0;
+        for (loc, ins) in ins_list {
+            let loc = 2 * (*variables.get(&loc).unwrap());
+            match ins {
+                Instruction::Between(a, b) => {
+                    let ai = 2 * (*variables.get(&a).unwrap());
+                    let bi = 2 * (*variables.get(&b).unwrap());
+
+                    matrix[ir][loc] = 2.0;
+                    matrix[ir+1][loc + 1] = 2.0;
+
+                    matrix[ir][ai] = -1.0;
+                    matrix[ir+1][ai + 1] = -1.0;
+
+                    matrix[ir][bi] = -1.0;
+                    matrix[ir+1][bi + 1] = -1.0;
+
+                    rhs.push(0.0);
+                    rhs.push(0.0);
+                },
+
+                Instruction::Absolute((x, y)) => {
+                    matrix[ir][loc] = 1.0;
+                    matrix[ir+1][loc + 1] = 1.0;
+                    rhs.push(x as f64);
+                    rhs.push(y as f64);
+                },
+
+                Instruction::Relative(a, (x, y)) => {
+                    let ai = 2 * (*variables.get(&a).unwrap());
+
+                    matrix[ir][loc] = 1.0;
+                    matrix[ir+1][loc + 1] = 1.0;
+
+                    matrix[ir][ai] = -1.0;
+                    matrix[ir+1][ai + 1] = -1.0;
+
+                    rhs.push(x as f64);
+                    rhs.push(y as f64);
+                }
+            }
+
+            ir += 2;
+        }
+
+        let mut p_col = 0;
+        let mut p_row = 0;
+        while p_col < n && p_row < matrix.len() {
+            //println!("{:?} {}", matrix[i], rhs[i]);
+            while p_col < n && p_row < matrix.len() && matrix[p_row][p_col] == 0.0 {
+                for j in p_row+1..matrix.len() {
+                    if matrix[j][p_col] != 0.0 {
+                        matrix.swap(j, p_row);
+                        rhs.swap(j, p_row);
+                        break;
+                    }
+                }
+
+                if matrix[p_row][p_col] == 0.0 {
+                    p_col += 1;
+                }
+            }
+
+            
+            if p_col == n {
+                panic!("PIVOT NOT FOUND!");
+            }
+
+
+            let pivot = matrix[p_row][p_col];
+
+            for j in p_row + 1..matrix.len() {
+                if matrix[j][p_col] != 0.0 {
+                    let multiplier = matrix[j][p_col] / pivot;
+
+                    matrix[j][p_col] = 0.0;
+                    for k in p_col+1..n {
+                        matrix[j][k] -= matrix[p_row][k] * multiplier;
+                    }
+
+                    rhs[j] -= rhs[p_row] * multiplier;
+                }
+            }
+
+            p_col += 1;
+            p_row += 1;
+        }
+
+
+        // Backsubstituition
+        let mut solved_vars = vec![0.0; n];
+
+        let min_idx = std::cmp::min(variables.get(&format!("SHOVEL")).unwrap_or(&0),variables.get(&format!("X")).unwrap_or(&0)); 
+
+        for i in (0..matrix.len()).rev() {
+            let mut j = 0; // Variable we are solving for
+
+            while j < n {
+                if matrix[i][j] != 0.0 {
+                    break;
+                }
+                j += 1;
+            }
+
+            if j == n {
+                continue;
+            }
+
+            if j < *min_idx {
+                break;
+            }
+
+            let mut ax = 0.0;
+            for k in j+1..n {
+                ax += solved_vars[k] * matrix[i][k];
+            }
+
+            solved_vars[j] = (rhs[i] - ax) / matrix[i][j];
+        }
+
+        if let Some(idx) = variables.get(&format!("SHOVEL")) {
+            p1!(format!("{},{}", solved_vars[idx * 2], solved_vars[idx * 2 + 1]));
+        }
+
+        if let Some(idx) = variables.get(&format!("X")) {
+            p2!(format!("{},{}", solved_vars[idx * 2], solved_vars[idx * 2 + 1]));
+        }
+    });
+    // }}}
+
     // Final stats {{{
     _ = timer;
     println!("Total Time: {}\n", time_fmt!(total_time.elapsed().unwrap()));
-
-    if run_all_days {
-        // 1 2 3 1  1  
-        //        0  1
-        max_ms += 0.01;
-
-        print!("Part 1: ");
-        for stat in stats.iter() { 
-            let p1_time = stat.p1_time.as_micros() as f64 / 1000.0;
-
-            let frac = ((p1_time / max_ms) * 8.0).floor() as u32;
-
-            print!("{}", char::from_u32(0x2581 + frac).unwrap()); 
-        }
-        print!("\n        ");
-        for stat in stats.iter() {
-            if stat.day < 10 {
-                print!("{}", stat.day);
-            } else {
-                print!("{}", stat.day / 10);
-            }
-        }
-        print!("\n         ");
-        for stat in stats.iter() {
-            if stat.day >= 10 {
-                print!("{}", stat.day - (stat.day / 10) * 10);
-            } else {
-                print!(" ");
-            }
-        }
-
-        print!("\n\nPart 2: ");
-        for stat in stats.iter() {
-            let p2_time = stat.p2_time.as_micros() as f64 / 1000.0;
-            let frac = ((p2_time / max_ms) * 8.0).floor() as u32;
-            print!("{}",char::from_u32(0x2581 + frac).unwrap()); 
-        }
-        print!("\n        ");
-        for stat in stats.iter() {
-            if stat.day < 10 {
-                print!("{}", stat.day);
-            } else {
-                print!("{}", stat.day / 10);
-            }
-        }
-        print!("\n         ");
-        for stat in stats.iter() {
-            if stat.day >= 10 {
-                print!("{}", stat.day - (stat.day / 10) * 10);
-            } else {
-                print!(" ");
-            }
-        }
-        println!();
-    }
     // }}}
 }
 
-struct DayStats {
-    p1_time: Duration,
-    p2_time: Duration,
-    day: usize
-}
