@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = true;
-    let current_day = 7;
+    let current_day = 8;
     let dont_run_samples = true;
     let obfuscate_results = true;
 
@@ -976,6 +976,59 @@ fn main() {
         if let Some(idx) = variables.get(&format!("X")) {
             p2!(format!("{},{}", solved_vars[idx * 2], solved_vars[idx * 2 + 1]));
         }
+    });
+    // }}}
+
+    // Day 8 {{{
+    day!(8, |data: String| {
+        let mut seed = String::new();
+        let mut password_start: usize = 0;
+        let mut password_len: usize = 0;
+
+        for line in data.lines() {
+            if let Some(seed_raw) = line.strip_prefix("Seed: ") {
+                seed = seed_raw.to_owned();
+            } else if let Some(start) = line.strip_prefix("Password start: ") {
+                password_start = start.parse().unwrap();
+            } else if let Some(len) = line.strip_prefix("Password length: ") {
+                password_len = len.parse().unwrap();
+            }
+        }
+
+        macro_rules! find_password {
+            ($password_start: expr, $password_len: expr) => {
+                {
+                    let pass: Vec<_> = seed.chars().collect();
+                    let mut ans = String::with_capacity(password_len);
+
+                    for i in 0..$password_len {
+                        let mut position: usize = $password_start + i;
+                        let mut n;
+
+
+                        while position > seed.len() {
+                            n = (((1.0 + 8.0 * (position as f64 - seed.len() as f64)).sqrt() - 1.0) / 2.0).floor() as usize;
+                            while seed.len() + n * (n + 1) / 2 < position {
+                                n += 1;
+                            }
+                            let offset = seed.len() + n * (n + 1) / 2 - position;
+
+                            position = n + offset;
+                        }
+                        ans.push(pass[position - 1]);
+                    }
+                    ans
+                }
+            }
+        }
+
+        let ans = find_password!(password_start, password_len);
+
+        p1!(format!("{}", ans));
+
+        let ans = find_password!(password_start + 100000000000000, password_len);
+
+        p2!(format!("{}", ans));
     });
     // }}}
 
