@@ -1,10 +1,10 @@
 use std::time::{SystemTime, Duration};
 
 fn main() { 
-    let run_all_days = true;
-    let current_day = 8;
-    let dont_run_samples = true;
-    let obfuscate_results = true;
+    let run_all_days = false;
+    let current_day = 9;
+    let dont_run_samples = false;
+    let obfuscate_results = false;
 
     // Macros and whatnot {{{
     let mut timer = SystemTime::now();
@@ -1029,6 +1029,369 @@ fn main() {
         let ans = find_password!(password_start + 100000000000000, password_len);
 
         p2!(format!("{}", ans));
+    });
+    // }}}
+
+    // Day 9 {{{
+    day!(9, |data: String| {
+        if !is_sample {
+            return;
+        }
+
+        #[derive(PartialEq, Debug, Copy, Clone)]
+        enum Trace {
+            BottomLeft, // 7
+            BottomRight,// F
+            TopLeft,    // J
+            TopRight,   // L
+            Horizontal, // -
+            Vertical,   // |
+            Obstacle,   // #
+            Unknown,    // .
+        }
+
+        let mut grid: Vec<Vec<Trace>> = vec![];
+
+        let width = data.lines().next().unwrap().len();
+        let height = data.lines().count();
+
+        for line in data.lines() {
+            let mut row = Vec::with_capacity(line.len());
+            for c in line.chars() {
+                row.push(match c {
+                    '7' => Trace::BottomLeft,
+                    'F' => Trace::BottomRight,
+                    'J' => Trace::TopLeft,
+                    'L' => Trace::TopRight,
+                    '-' => Trace::Horizontal,
+                    '|' => Trace::Vertical,
+                    '#' => Trace::Obstacle,
+                    '.' => Trace::Unknown,
+                    _ => unreachable!()
+                });
+
+            }
+            grid.push(row);
+        }
+
+        let mut lookup = vec![None; 16];
+
+        // Top Right Bottom Left
+        // 0   1     0      1
+        lookup[0b0101] = Some(Trace::Horizontal);
+        // 1   0     1      0
+        lookup[0b1010] = Some(Trace::Vertical);
+        // 1   1     0      0
+        lookup[0b1100] = Some(Trace::TopRight);
+        // 1   0     0      1
+        lookup[0b1001] = Some(Trace::TopLeft);
+        // 0   1     1      0
+        lookup[0b0110] = Some(Trace::BottomRight);
+        // 0   0     1      1
+        lookup[0b0011] = Some(Trace::BottomLeft);
+       
+        macro_rules! get_mask_allow_unknown {
+            ($x: expr, $y: expr) => {
+                {
+                    let x = $x;
+                    let y = $y;
+
+                    let mut mask = 0;
+
+                    // Is the bottom connectable?
+                    if y + 1 < height && (grid[y + 1][x] == Trace::Vertical || grid[y + 1][x] == Trace::TopLeft || grid[y + 1][x] == Trace::TopRight || grid[y + 1][x] == Trace::Unknown) {
+                        mask = mask | 0b0010;
+                    }
+
+                    // Is the top connectable?
+                    if y > 0 && (grid[y - 1][x] == Trace::Vertical || grid[y - 1][x] == Trace::BottomLeft || grid[y - 1][x] == Trace::BottomRight || grid[y - 1][x] == Trace::Unknown) {
+                        mask = mask | 0b1000;
+                    }
+
+                    // Is the left connectable?
+                    if x > 0 && (grid[y][x - 1] == Trace::Horizontal || grid[y][x - 1] == Trace::TopRight || grid[y][x - 1] == Trace::BottomRight || grid[y][x - 1] == Trace::Unknown) {
+                        mask = mask | 0b0001;
+                    }
+
+                    // Is the right connectable?
+                    if x + 1 < width && (grid[y][x + 1] == Trace::Horizontal || grid[y][x + 1] == Trace::TopLeft || grid[y][x + 1] == Trace::BottomLeft || grid[y][x + 1] == Trace::Unknown) {
+                        mask = mask | 0b0100;
+                    }
+
+
+
+                    mask
+                }
+            }
+        }
+
+        macro_rules! get_mask {
+            ($x: expr, $y: expr) => {
+                {
+                    let x = $x;
+                    let y = $y;
+
+                    let mut mask = 0;
+
+                    if y + 1 < height && (grid[y + 1][x] == Trace::Vertical || grid[y + 1][x] == Trace::TopLeft || grid[y + 1][x] == Trace::TopRight) {
+                        mask = mask | 0b0010;
+                    }
+
+                    // Is the top connectable?
+                    if y > 0 && (grid[y - 1][x] == Trace::Vertical || grid[y - 1][x] == Trace::BottomLeft || grid[y - 1][x] == Trace::BottomRight) {
+                        mask = mask | 0b1000;
+                    }
+
+                    // Is the left connectable?
+                    if x > 0 && (grid[y][x - 1] == Trace::Horizontal || grid[y][x - 1] == Trace::TopRight || grid[y][x - 1] == Trace::BottomRight) {
+                        mask = mask | 0b0001;
+                    }
+
+                    // Is the right connectable?
+                    if x + 1 < width && (grid[y][x + 1] == Trace::Horizontal || grid[y][x + 1] == Trace::TopLeft || grid[y][x + 1] == Trace::BottomLeft) {
+                        mask = mask | 0b0100;
+                    }
+
+                    mask
+                }
+            }
+        }
+
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for y in 0..height {
+                for x in 0..width {
+
+                    if grid[y][x] != Trace::Unknown {
+                        continue;
+                    }
+
+                    let mut mask = get_mask!(x, y);
+                    // Is the bottom connectable?
+                    if let Some(trace) = lookup[mask] {
+                        changed = true;
+                        grid[y][x] = trace;
+                    } else {
+
+                        mask = get_mask_allow_unknown!(x, y);
+
+                        if let Some(trace) = lookup[mask] {
+                            changed = true;
+                            grid[y][x] = trace;
+                        }
+                    }
+                }
+            }
+
+        }
+
+        let mut p1: usize = 0;
+        for (x, y, trace) in grid.iter().enumerate().flat_map(move |(yy, row)| row.iter().enumerate().map(move |(xx, tr)| (xx, yy, tr))) {
+            let position_factor = 1 + x * 1000 + y * 1;
+            let cost = match trace {
+                Trace::Vertical => 2,
+                Trace::Horizontal => 3,
+                Trace::BottomRight => 5,
+                Trace::BottomLeft => 7,
+                Trace::TopRight => 11,
+                Trace::TopLeft => 13,
+                _ => 0
+            };
+
+            p1 += position_factor * cost;
+        }
+
+        p1!(p1);
+
+
+        /*
+           let unknowns: HashMap<(usize, usize), Vec<Trace>> = grid.iter().enumerate().flat_map(move |(yy, row)| row.iter().enumerate().map(move |(xx, tr)| (xx, yy, tr)))
+           .filter_map(|(x, y, trace)| 
+           if *trace == Trace::Unknown { 
+           Some(((x, y), vec![
+           Trace::Vertical,
+           Trace::Horizontal,
+           Trace::BottomRight,
+           Trace::BottomLeft,
+           Trace::TopLeft,
+           Trace::TopRight
+           ])) 
+           } else { 
+           None 
+           }).collect();
+
+           for ((x, y), states) in unknowns.iter_mut() {
+
+           }
+           */
+
+        let mut x = 0;
+        let mut y = 0;
+
+        'outer: for yy in 0..height {
+            for xx in 0..width {
+                if grid[yy][xx] != Trace::Unknown && grid[yy][xx] != Trace::Obstacle {
+                    x = xx;
+                    y = yy;
+                    break 'outer;
+                }
+            }
+        }
+
+
+        #[allow(unused_macros)]
+        macro_rules! print_grid {
+            () => {
+                let mut rx;
+                let mut ry = 0;
+                for row in grid.iter() {
+                    rx = 0;
+                    for tr in row.iter() {
+                        if rx == x && ry == y {
+                            print!("A");
+                        } else {
+                            print!("{}", match tr {
+                                &Trace::BottomRight => '┌',
+                                &Trace::BottomLeft => '┐',
+                                &Trace::TopLeft => '┘',
+                                &Trace::TopRight => '└',
+                                &Trace::Horizontal => '─',
+                                &Trace::Vertical => '│',
+                                &Trace::Obstacle => '#',
+                                &Trace::Unknown => '.',
+                            });
+                        }
+                        rx += 1;
+                    }
+                    ry += 1;
+                    println!();
+                }
+            }
+        }
+
+        print_grid!();
+
+        let mut lx;
+        let mut ly;
+
+        match grid[y][x] {
+            Trace::Horizontal => {
+                lx = x - 1;
+                ly = y;
+            },
+            Trace::Vertical => {
+                lx = x;
+                ly = y - 1;
+            },
+            Trace::BottomLeft => {
+                lx = x - 1;
+                ly = y;
+            },
+            Trace::BottomRight => {
+                lx = x + 1;
+                ly = y;
+            },
+            Trace::TopRight => {
+                lx = x + 1;
+                ly = y;
+            },
+            Trace::TopLeft => {
+                lx = x - 1;
+                ly = y;
+            },
+            _ => unreachable!()
+        }
+
+        let mut visited = 0;
+
+        //let mut guesses = Vec::new();
+
+        let mut p2_lookup = vec![vec![]; 16];
+
+        // Top Right Bottom Left
+        // 0   1     0      1
+        p2_lookup[0b0101] = vec![Trace::Horizontal];
+        // 1   0     1      0
+        p2_lookup[0b1010] = vec![Trace::Vertical];
+        // 1   1     0      0
+        p2_lookup[0b1100] = vec![Trace::TopRight];
+        // 1   0     0      1
+        p2_lookup[0b1001] = vec![Trace::TopLeft];
+        // 0   1     1      0
+        p2_lookup[0b0110] = vec![Trace::BottomRight];
+        // 0   0     1      1
+        p2_lookup[0b0011] = vec![Trace::BottomLeft];
+
+        p2_lookup[0b1111] = vec![Trace::Horizontal, Trace::Vertical, Trace::TopRight, Trace::TopLeft, Trace::BottomRight, Trace::BottomLeft];
+
+        p2_lookup[0b1110] = vec![Trace::Vertical, Trace::TopRight, Trace::BottomRight];
+        p2_lookup[0b1101] = vec![Trace::Horizontal, Trace::TopRight, Trace::TopLeft];
+        p2_lookup[0b1011] = vec![Trace::Vertical, Trace::TopLeft, Trace::BottomLeft];
+        p2_lookup[0b0111] = vec![Trace::Horizontal, Trace::BottomRight, Trace::BottomLeft];
+
+
+
+        while visited < width * height {
+
+            match grid[y][x] {
+                Trace::Horizontal => {
+                    if x + 1 != lx {
+                        x += 1;
+                    } else {
+                        x -= 1;
+                    }
+                },
+                Trace::Vertical => {
+                    if y + 1 != ly {
+                        y += 1; 
+                    } else {
+                        y -= 1;
+                    }
+                },
+                Trace::BottomLeft => {
+                    if x != lx + 1 {
+                        x -= 1;
+                    } else {
+                        y += 1;
+                    }
+                },
+                Trace::BottomRight => {
+                    if x + 1 != lx {
+                        x += 1;
+                    } else {
+                        y += 1;
+                    }
+                },
+                Trace::TopLeft => {
+                    if lx + 1 != x {
+                        x -= 1;
+                    } else {
+                        y -= 1;
+                    }
+                },
+                Trace::TopRight => {
+                    if x + 1 != lx {
+                        x += 1;
+                    } else {
+                        y -= 1;
+                    }
+                },
+                Trace::Unknown => {
+                    println!("{:b}", get_mask_allow_unknown!(x, y));
+                    for guess in &p2_lookup[get_mask_allow_unknown!(x, y)] {
+                        println!("{:?}", guess);
+                    }
+                    break;
+                },
+                Trace::Obstacle => unreachable!()
+            }
+
+            print_grid!();
+
+            (lx, ly) = (x, y);
+            visited += 1;
+        }
     });
     // }}}
 
