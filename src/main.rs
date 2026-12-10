@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = false;
-    let current_day = 9;
+    let current_day = 10;
     let dont_run_samples = false;
     let obfuscate_results = false;
 
@@ -136,7 +136,7 @@ fn main() {
                                 current_sample_ans_p1 = None;
                                 current_sample_ans_p2 = None;
                             } else if line == "" {
-                                // NOOP
+                                current_block.push_str(&format!("\n"));
                             } else {
                                 current_block.push_str(&format!("{}\n", line));
                             }
@@ -1393,6 +1393,159 @@ fn main() {
             visited += 1;
         }
     });
+    // }}}
+
+    // Day 10 {{{
+    
+    day!(10, |data: String| {
+        if !is_sample {
+            return;
+        }
+
+        #[derive(Debug, PartialEq, Clone, Copy)]
+        enum Cell {
+            Path,
+            Crystal,
+            Robot,
+            Shelter
+        }
+
+        let mut grid_dists: Vec<Vec<usize>> = vec![];
+        let mut grid: Vec<Vec<Cell>> = vec![];
+        let mut height = 0;
+        let mut width = 0;
+        let mut robots = vec![];
+        let mut shelters = vec![];
+        let mut grids = vec![];
+
+        for line in data.lines() {
+            if line == "" {
+                grids.push((width, height, grid.clone(), grid_dists.clone(), robots.clone(), shelters.clone()));
+                grid.clear();
+                grid_dists.clear();
+                robots.clear();
+                shelters.clear();
+                height = 0;
+                width = 0;
+                continue;
+            } else {
+                width = 0;
+                grid.push(line.chars().map(|c|
+                        {
+                            width += 1;
+                            match c {
+                                '#' => Cell::Crystal,
+                                '@' => {
+                                    robots.push((width - 1, height));
+                                    Cell::Robot
+                                },
+                                '.' => Cell::Path,
+                                'S' => {
+                                    shelters.push((width - 1, height));
+                                    Cell::Shelter
+                                },
+                                _ => unreachable!()
+                            }
+                        }
+                ).collect());
+                grid_dists.push(vec![0; width]);
+                height += 1;
+            }
+        }
+
+        grids.push((width, height, grid.clone(), grid_dists.clone(), robots.clone(), shelters.clone()));
+
+        let mut p1: usize = 1;
+
+        for (width, height, grid, mut grid_dists, mut robots, shelters) in grids {
+            use std::sync::Arc;
+
+            for (sx, sy) in shelters {
+                use std::collections::{HashSet, VecDeque};
+
+                grid_dists[sy][sx] = 0;
+                let mut visited = HashSet::new();
+                let mut queue = VecDeque::new();
+
+                queue.push_back(((sx, sy), 0));
+                visited.insert((sx, sy));
+
+                while queue.len() > 0 {
+                    let ((cx, cy), distance) = queue.pop_front().unwrap();
+                    if cx > 0 && grid[cy][cx - 1] != Cell::Crystal && visited.insert((cx - 1, cy)) {
+                        grid_dists[cy][cx - 1] = distance + 1;
+                        queue.push_back(((cx - 1, cy), distance + 1));
+                    }
+
+                    if cx + 1 < width && grid[cy][cx + 1] != Cell::Crystal && visited.insert((cx + 1, cy)) {
+                        grid_dists[cy][cx + 1] = distance + 1;
+                        queue.push_back(((cx + 1, cy), distance + 1));
+                    }
+
+                    if cy > 0 && grid[cy - 1][cx] != Cell::Crystal && visited.insert((cx, cy - 1)) {
+                        grid_dists[cy - 1][cx] = distance + 1;
+                        queue.push_back(((cx, cy - 1), distance + 1));
+                    }
+
+                    if cy + 1 < height && grid[cy + 1][cx] != Cell::Crystal && visited.insert((cx, cy + 1)) {
+                        grid_dists[cy + 1][cx] = distance + 1;
+                        queue.push_back(((cx, cy + 1), distance + 1));
+                    }
+                }
+            }
+
+            let mut region_score = 0;
+            for (rx, ry) in robots.iter() {
+                region_score += grid_dists[*ry][*rx];
+            }
+
+            p1 *= region_score;
+
+            let mut robots_at_goal = false;
+            let mut moves = 0;
+
+            while !robots_at_goal {
+                let mut dists = vec![0; 4];
+
+                robots_at_goal = true;
+
+                for (rx, ry) in robots.iter() {
+                    let rx = *rx;
+                    let ry = *ry;
+                    dists[0] += grid_dists[ry - 1][rx];
+                    dists[1] += grid_dists[ry][rx + 1];
+                    dists[2] += grid_dists[ry + 1][rx];
+                    dists[3] += grid_dists[ry][rx - 1];
+
+                    robots_at_goal = robots_at_goal && grid[ry][rx] == Cell::Shelter;
+                }
+
+                let direction = dists.iter().enumerate().rev().min_by_key(|(_, a)| if **a == 0 {10000} else {**a}).unwrap().0;
+
+                print!("{:?} ", robots);
+                if direction == 0 {
+                    print!("Up ");
+                    robots.iter_mut().for_each(|(x, y)| if grid[*y - 1][*x] != Cell::Crystal { *y -= 1 }); 
+                } else if direction == 1 { 
+                    print!("Right ");
+                    robots.iter_mut().for_each(|(x, y)| if grid[*y][*x + 1] != Cell::Crystal { *x += 1 }); 
+                } else if direction == 2 { 
+                    print!("Down ");
+                    robots.iter_mut().for_each(|(x, y)| if grid[*y + 1][*x] != Cell::Crystal { *y += 1 }); 
+                } else if direction == 3 { 
+                    print!("Left ");
+                    robots.iter_mut().for_each(|(x, y)| if grid[*y][*x - 1] != Cell::Crystal { *x -= 1 }); 
+                }
+
+                println!("{:?} {:?}", robots, dists);
+            }
+
+            println!("{}", moves);
+        }
+
+        p1!(p1);
+    });
+
     // }}}
 
     // Final stats {{{
