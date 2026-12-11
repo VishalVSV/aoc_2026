@@ -2,7 +2,7 @@ use std::time::{SystemTime, Duration};
 
 fn main() { 
     let run_all_days = false;
-    let current_day = 10;
+    let current_day = 9;
     let dont_run_samples = false;
     let obfuscate_results = false;
 
@@ -1052,6 +1052,8 @@ fn main() {
 
         let mut grid: Vec<Vec<Trace>> = vec![];
 
+        let mut obstacle_count = 0;
+
         let width = data.lines().next().unwrap().len();
         let height = data.lines().count();
 
@@ -1065,7 +1067,10 @@ fn main() {
                     'L' => Trace::TopRight,
                     '-' => Trace::Horizontal,
                     '|' => Trace::Vertical,
-                    '#' => Trace::Obstacle,
+                    '#' => {
+                        obstacle_count += 1;
+                        Trace::Obstacle
+                    },
                     '.' => Trace::Unknown,
                     _ => unreachable!()
                 });
@@ -1239,15 +1244,20 @@ fn main() {
             }
         }
 
+        let mut visited = Vec::new();
 
         #[allow(unused_macros)]
         macro_rules! print_grid {
             () => {
+                print!("{}[H", 27 as char);
                 let mut rx;
                 let mut ry = 0;
                 for row in grid.iter() {
                     rx = 0;
                     for tr in row.iter() {
+                        if visited.contains(&(rx, ry)) {
+                            print!("{}[31m", 27 as char);
+                        }
                         if rx == x && ry == y {
                             print!("A");
                         } else {
@@ -1262,6 +1272,9 @@ fn main() {
                                 &Trace::Unknown => '.',
                             });
                         }
+                        if visited.contains(&(rx, ry)) {
+                            print!("{}[0m", 27 as char);
+                        }
                         rx += 1;
                     }
                     ry += 1;
@@ -1272,131 +1285,192 @@ fn main() {
 
         print_grid!();
 
-        let mut lx;
-        let mut ly;
+
+        let sx = x;
+        let sy = y;
+        visited.push((x, y));
 
         match grid[y][x] {
-            Trace::Horizontal => {
-                lx = x - 1;
-                ly = y;
-            },
-            Trace::Vertical => {
-                lx = x;
-                ly = y - 1;
-            },
-            Trace::BottomLeft => {
-                lx = x - 1;
-                ly = y;
-            },
-            Trace::BottomRight => {
-                lx = x + 1;
-                ly = y;
-            },
-            Trace::TopRight => {
-                lx = x + 1;
-                ly = y;
-            },
-            Trace::TopLeft => {
-                lx = x - 1;
-                ly = y;
-            },
+            Trace::Horizontal  => visited.push((x + 1, y)),
+            Trace::Vertical    => visited.push((x, y + 1)),
+            Trace::TopLeft     => visited.push((x - 1, y)),
+            Trace::TopRight    => visited.push((x + 1, y)),
+            Trace::BottomRight => visited.push((x + 1, y)),
+            Trace::BottomLeft  => visited.push((x - 1, y)),
             _ => unreachable!()
         }
 
-        let mut visited = 0;
+        let mut guesses: Vec<(usize, Vec<Trace>)> = vec![];
 
-        //let mut guesses = Vec::new();
+        let mut rewind = false;
 
-        let mut p2_lookup = vec![vec![]; 16];
+        while visited.len() < width * height {
+            let (lx, ly) = visited[visited.len() - 2];
+            let (x, y) = visited[visited.len() - 1];
 
-        // Top Right Bottom Left
-        // 0   1     0      1
-        p2_lookup[0b0101] = vec![Trace::Horizontal];
-        // 1   0     1      0
-        p2_lookup[0b1010] = vec![Trace::Vertical];
-        // 1   1     0      0
-        p2_lookup[0b1100] = vec![Trace::TopRight];
-        // 1   0     0      1
-        p2_lookup[0b1001] = vec![Trace::TopLeft];
-        // 0   1     1      0
-        p2_lookup[0b0110] = vec![Trace::BottomRight];
-        // 0   0     1      1
-        p2_lookup[0b0011] = vec![Trace::BottomLeft];
+            if rewind || x >= width || y >= height || (x == sx && y == sy) || visited[0..visited.len() - 1].contains(&(x, y)) {
+                rewind = false;
+                if x == sx && y == sy {
+                    println!("FOUND A LOOP {}", visited.len());
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                }
 
-        p2_lookup[0b1111] = vec![Trace::Horizontal, Trace::Vertical, Trace::TopRight, Trace::TopLeft, Trace::BottomRight, Trace::BottomLeft];
+                print_grid!();
+                //println!("Repeating! {:?} {:?}", visited, guesses);
+                while guesses.len() > 0 {
+                    let (last_point, mut next_guess) = guesses.pop().unwrap();
+                    while visited.len() > last_point {
+                        visited.pop().unwrap();
+                    }
+                    let (x, y) = visited[visited.len() - 1];
+                    //println!("{:?} {} {:?}", grid[y][x], last_point, visited);
+                    if next_guess.len() > 0 {
+                        grid[y][x] = next_guess.pop().unwrap();
+                        guesses.push((visited.len(), next_guess));
+                        break;
+                    } else {
+                        grid[y][x] = Trace::Unknown;
+                    }
+                }
+                continue;
+            }
 
-        p2_lookup[0b1110] = vec![Trace::Vertical, Trace::TopRight, Trace::BottomRight];
-        p2_lookup[0b1101] = vec![Trace::Horizontal, Trace::TopRight, Trace::TopLeft];
-        p2_lookup[0b1011] = vec![Trace::Vertical, Trace::TopLeft, Trace::BottomLeft];
-        p2_lookup[0b0111] = vec![Trace::Horizontal, Trace::BottomRight, Trace::BottomLeft];
+            match (grid[ly][lx], grid[y][x]) {
+                (Trace::Horizontal, Trace::Vertical) => rewind = true,
+                (Trace::Vertical, Trace::Horizontal) => rewind = true,
+                (Trace::TopLeft, Trace::TopLeft) => rewind = true,
+                (Trace::TopRight, Trace::TopRight) => rewind = true,
+                (Trace::BottomLeft, Trace::BottomLeft) => rewind = true,
+                (Trace::BottomRight, Trace::BottomRight) => rewind = true,
+                _ => {}
+            }
 
-
-
-        while visited < width * height {
+            if rewind { 
+                continue;
+            }
 
             match grid[y][x] {
                 Trace::Horizontal => {
-                    if x + 1 != lx {
-                        x += 1;
+                    if lx + 1 == x {
+                        visited.push((x + 1, y));
+                    } else if x > 0 {
+                        visited.push((x - 1, y));
                     } else {
-                        x -= 1;
+                        rewind = true;
                     }
                 },
                 Trace::Vertical => {
-                    if y + 1 != ly {
-                        y += 1; 
+                    if ly + 1 == y {
+                        visited.push((x, y + 1));
+                    } else if y > 0 {
+                        visited.push((x, y - 1));
                     } else {
-                        y -= 1;
-                    }
-                },
-                Trace::BottomLeft => {
-                    if x != lx + 1 {
-                        x -= 1;
-                    } else {
-                        y += 1;
-                    }
-                },
-                Trace::BottomRight => {
-                    if x + 1 != lx {
-                        x += 1;
-                    } else {
-                        y += 1;
+                        rewind = true;
                     }
                 },
                 Trace::TopLeft => {
-                    if lx + 1 != x {
-                        x -= 1;
+                    if lx + 1 == x {
+                        if y > 0 {
+                            visited.push((x, y - 1));
+                        } else {
+                            rewind = true;
+                        }
                     } else {
-                        y -= 1;
+                        if x > 0 {
+                            visited.push((x - 1, y));
+                        } else {
+                            rewind = true;
+                        }
                     }
                 },
                 Trace::TopRight => {
-                    if x + 1 != lx {
-                        x += 1;
+                    if x + 1 == lx {
+                        if y > 0 {
+                            visited.push((x, y - 1));
+                        } else {
+                            rewind = true;
+                        }
                     } else {
-                        y -= 1;
+                        visited.push((x + 1, y));
+                    }
+                },
+                Trace::BottomLeft => {
+                    if lx + 1 == x {
+                        visited.push((x, y + 1));
+                    } else if x > 0 {
+                        visited.push((x - 1, y));
+                    } else {
+                        rewind = true;
+                    }
+                },
+                Trace::BottomRight => {
+                    if x + 1 == lx {
+                        visited.push((x, y + 1));
+                    } else {
+                        visited.push((x + 1, y));
                     }
                 },
                 Trace::Unknown => {
-                    println!("{:b}", get_mask_allow_unknown!(x, y));
-                    for guess in &p2_lookup[get_mask_allow_unknown!(x, y)] {
-                        println!("{:?}", guess);
-                    }
-                    break;
+                    //println!("Unknown found: {:?} {:?} {},{} {},{}", visited, grid[ly][lx], x, y, lx, ly);
+                    let (set, pos) = match grid[ly][lx] {
+                        Trace::Horizontal  => {
+                            if lx + 1 == x {
+                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
+                            } else {
+                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
+                            }
+                        },
+                        Trace::Vertical    => {
+                            if ly + 1 == y {
+                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
+                            } else {
+                                (Trace::Vertical, vec![Trace::BottomLeft, Trace::BottomRight])
+                            }
+                        },
+                        Trace::BottomLeft  => {
+                            if x + 1 == lx {
+                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
+                            } else {
+                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
+                            }
+                        },
+                        Trace::BottomRight  => {
+                            if lx + 1 == x {
+                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
+                            } else {
+                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
+                            }
+                        },
+                        Trace::TopLeft  => {
+                            if x + 1 == lx {
+                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
+                            } else {
+                                (Trace::Vertical  , vec![Trace::BottomLeft, Trace::BottomRight])
+                            }
+                        },
+                        Trace::TopRight  => {
+                            if lx + 1 == x {
+                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
+                            } else {
+                                (Trace::Vertical  , vec![Trace::BottomLeft, Trace::BottomRight])
+                            }
+                        },
+                        _ => unreachable!()
+                    };
+                    grid[y][x] = set;
+                    guesses.push((visited.len(), pos));
                 },
-                Trace::Obstacle => unreachable!()
+                Trace::Obstacle => {
+                    rewind = true;
+                }
             }
-
-            print_grid!();
-
-            (lx, ly) = (x, y);
-            visited += 1;
         }
+        //let mut guesses = Vec::new();
     });
     // }}}
 
     // Day 10 {{{
-    
+
     day!(10, |data: String| {
         if !is_sample {
             return;
@@ -1457,10 +1531,13 @@ fn main() {
 
         let mut p1: usize = 1;
 
-        for (width, height, grid, mut grid_dists, mut robots, shelters) in grids {
+        for (width, height, grid, mut grid_dists, robots, mut shelters) in grids {
             use std::sync::Arc;
 
-            for (sx, sy) in shelters {
+            for (sx, sy) in shelters.iter() {
+
+                let sx = *sx;
+                let sy = *sy;
                 use std::collections::{HashSet, VecDeque};
 
                 grid_dists[sy][sx] = 0;
@@ -1504,43 +1581,97 @@ fn main() {
             let mut robots_at_goal = false;
             let mut moves = 0;
 
-            while !robots_at_goal {
+            use std::io::stdin;
+            let stdin = stdin();
+            loop {
                 let mut dists = vec![0; 4];
 
                 robots_at_goal = true;
 
-                for (rx, ry) in robots.iter() {
+
+                for (rx, ry) in shelters.iter() {
                     let rx = *rx;
                     let ry = *ry;
-                    dists[0] += grid_dists[ry - 1][rx];
-                    dists[1] += grid_dists[ry][rx + 1];
-                    dists[2] += grid_dists[ry + 1][rx];
-                    dists[3] += grid_dists[ry][rx - 1];
 
-                    robots_at_goal = robots_at_goal && grid[ry][rx] == Cell::Shelter;
+                    if grid[ry - 1][rx] != Cell::Crystal {
+                        dists[0] += grid_dists[ry - 1][rx];
+                    } else {
+                        dists[0] += grid_dists[ry][rx];
+                    }
+
+                    if grid[ry][rx + 1] != Cell::Crystal {
+                        dists[1] += grid_dists[ry][rx + 1];
+                    } else {
+                        dists[1] += grid_dists[ry][rx];
+                    }
+
+                    if grid[ry + 1][rx] != Cell::Crystal {
+                        dists[2] += grid_dists[ry + 1][rx];
+                    } else {
+                        dists[2] += grid_dists[ry][rx];
+                    }
+
+                    if grid[ry][rx - 1] != Cell::Crystal {
+                        dists[3] += grid_dists[ry][rx - 1];
+                    } else {
+                        dists[3] += grid_dists[ry][rx];
+                    }
+
+                    robots_at_goal = robots_at_goal && grid[ry][rx] == Cell::Robot;
                 }
 
-                let direction = dists.iter().enumerate().rev().min_by_key(|(_, a)| if **a == 0 {10000} else {**a}).unwrap().0;
+                println!("{:?}", dists);
+                let mut input = String::new();
+                stdin.read_line(&mut input);
+                let direction = input.trim().parse::<usize>().unwrap();//dists.iter().enumerate().rev().max_by_key(|(_, a)| **a).unwrap().0;
 
-                print!("{:?} ", robots);
+                let mut px = 0;
+                let mut py = 0;
+                for row in grid_dists.iter() {
+                    px = 0;
+                    for dist in row.iter() {
+                        print!("{:>8} ", if shelters.contains(&(px, py)) {
+                            format!("S")
+                        } else {
+                            format!("{}", dist)
+                        });
+                        px += 1;
+                    }
+                    py += 1;
+                    println!();
+                }
+
+                print!("{:?} ", shelters);
                 if direction == 0 {
                     print!("Up ");
-                    robots.iter_mut().for_each(|(x, y)| if grid[*y - 1][*x] != Cell::Crystal { *y -= 1 }); 
+                    shelters.iter_mut().for_each(|(x, y)| if grid[*y - 1][*x] != Cell::Crystal { *y -= 1 }); 
                 } else if direction == 1 { 
                     print!("Right ");
-                    robots.iter_mut().for_each(|(x, y)| if grid[*y][*x + 1] != Cell::Crystal { *x += 1 }); 
+                    shelters.iter_mut().for_each(|(x, y)| if grid[*y][*x + 1] != Cell::Crystal { *x += 1 }); 
                 } else if direction == 2 { 
                     print!("Down ");
-                    robots.iter_mut().for_each(|(x, y)| if grid[*y + 1][*x] != Cell::Crystal { *y += 1 }); 
+                    shelters.iter_mut().for_each(|(x, y)| if grid[*y + 1][*x] != Cell::Crystal { *y += 1 }); 
                 } else if direction == 3 { 
                     print!("Left ");
-                    robots.iter_mut().for_each(|(x, y)| if grid[*y][*x - 1] != Cell::Crystal { *x -= 1 }); 
+                    shelters.iter_mut().for_each(|(x, y)| if grid[*y][*x - 1] != Cell::Crystal { *x -= 1 }); 
                 }
 
-                println!("{:?} {:?}", robots, dists);
+                let mut score = 0;
+                for (sx, sy) in shelters.iter() {
+                    let (sx, sy) = (*sx, *sy);
+                    score += grid_dists[sy][sx];
+                }
+                print!("{} ", score);
+
+                moves += 1;
+                if moves > 100 {
+                    break;
+                }
+                println!("{:?} {:?}", shelters, dists);
             }
 
             println!("{}", moves);
+            break;
         }
 
         p1!(p1);
