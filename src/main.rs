@@ -1209,263 +1209,106 @@ fn main() {
 
         p1!(p1);
 
+        let mut p2_lookup: Vec<Vec<Trace>> = vec![vec![];16];
+    
+        // Top Right Bottom Left
+        // 0   1     0      1
+        p2_lookup[0b0101] = vec![Trace::Horizontal];
+        // 1   0     1      0
+        p2_lookup[0b1010] = vec![Trace::Vertical];
+        // 1   1     0      0
+        p2_lookup[0b1100] = vec![Trace::TopRight];
+        // 1   0     0      1
+        p2_lookup[0b1001] = vec![Trace::TopLeft];
+        // 0   1     1      0
+        p2_lookup[0b0110] = vec![Trace::BottomRight];
+        // 0   0     1      1
+        p2_lookup[0b0011] = vec![Trace::BottomLeft];
+       
+        p2_lookup[0b1110] = vec![Trace::TopRight, Trace::BottomRight, Trace::Vertical];
+        p2_lookup[0b1101] = vec![Trace::TopRight, Trace::TopLeft, Trace::Horizontal];
+        p2_lookup[0b1011] = vec![Trace::TopLeft, Trace::BottomLeft, Trace::Vertical];
+        p2_lookup[0b0111] = vec![Trace::BottomRight, Trace::BottomLeft, Trace::Horizontal];
 
-        /*
-           let unknowns: HashMap<(usize, usize), Vec<Trace>> = grid.iter().enumerate().flat_map(move |(yy, row)| row.iter().enumerate().map(move |(xx, tr)| (xx, yy, tr)))
-           .filter_map(|(x, y, trace)| 
-           if *trace == Trace::Unknown { 
-           Some(((x, y), vec![
-           Trace::Vertical,
-           Trace::Horizontal,
-           Trace::BottomRight,
-           Trace::BottomLeft,
-           Trace::TopLeft,
-           Trace::TopRight
-           ])) 
-           } else { 
-           None 
-           }).collect();
+        loop {
+            for y in 0..height {
+                for x in 0..width {
+                    if grid[y][x] == Trace::Unknown {
+                        let mut mask = get_mask!(x, y);
 
-           for ((x, y), states) in unknowns.iter_mut() {
-
-           }
-           */
-
-        let mut x = 0;
-        let mut y = 0;
-
-        'outer: for yy in 0..height {
-            for xx in 0..width {
-                if grid[yy][xx] != Trace::Unknown && grid[yy][xx] != Trace::Obstacle {
-                    x = xx;
-                    y = yy;
-                    break 'outer;
-                }
-            }
-        }
-
-        let mut visited = Vec::new();
-
-        #[allow(unused_macros)]
-        macro_rules! print_grid {
-            () => {
-                print!("{}[H", 27 as char);
-                let mut rx;
-                let mut ry = 0;
-                for row in grid.iter() {
-                    rx = 0;
-                    for tr in row.iter() {
-                        if visited.contains(&(rx, ry)) {
-                            print!("{}[31m", 27 as char);
-                        }
-                        if rx == x && ry == y {
-                            print!("A");
+                        let mut traces = &p2_lookup[mask]; 
+                        if traces.len() == 1 {
+                            grid[y][x] = traces[0];
+                            continue;
                         } else {
-                            print!("{}", match tr {
-                                &Trace::BottomRight => '┌',
-                                &Trace::BottomLeft => '┐',
-                                &Trace::TopLeft => '┘',
-                                &Trace::TopRight => '└',
-                                &Trace::Horizontal => '─',
-                                &Trace::Vertical => '│',
-                                &Trace::Obstacle => '#',
-                                &Trace::Unknown => '.',
-                            });
+                            // There should never be more than 2
+                            // known traces connected to a known
+                            // trace. Which means this should be
+                            // either 1 or 0.
+                            if !(mask == 0b0001 || 
+                                mask == 0b0010 ||
+                                mask == 0b0100 ||
+                                mask == 0b1000 || mask == 0) {
+                                println!("{}, {}",x, y);
+                                panic!();
+                            }
+                            let mut options = vec![];
+                            // Bottom
+                            if y + 1 < height && (grid[y + 1][x] == Trace::Unknown) {
+                                if mask == 0b0001 {
+                                    options.push(Trace::BottomLeft);
+                                } else if mask == 0b0100 {
+                                    options.push(Trace::BottomRight);
+                                } else if mask == 0b1000 {
+                                    options.push(Trace::Vertical);
+                                }
+                            }
+
+                            // Is the top connectable?
+                            if y > 0 && (grid[y - 1][x] == Trace::Unknown) {
+                                if mask == 0b0100 {
+                                    options.push(Trace::TopRight);
+                                } else if mask == 0b0001 {
+                                    options.push(Trace::TopLeft);
+                                } else if mask == 0b0010 {
+                                    options.push(Trace::Vertical);
+                                }
+
+                            }
+
+                            // Is the left connectable?
+                            if x > 0 && (grid[y][x - 1] == Trace::Unknown) {
+                                if mask == 0b0010 {
+                                    options.push(Trace::BottomLeft);
+                                } else if mask == 0b1000 {
+                                    options.push(Trace::TopLeft);
+                                } else if mask == 0b0100 {
+                                    options.push(Trace::Horizontal);
+                                }
+
+                            }
+
+                            // Is the right connectable?
+                            if x + 1 < width && (grid[y][x + 1] == Trace::Unknown) {
+                                if mask == 0b1000 {
+                                    options.push(Trace::TopRight);
+                                } else if mask == 0b0010 {
+                                    options.push(Trace::BottomRight);
+                                } else if mask == 0b0001 {
+                                    options.push(Trace::Horizontal);
+                                }
+
+                            }
+
+                            
                         }
-                        if visited.contains(&(rx, ry)) {
-                            print!("{}[0m", 27 as char);
-                        }
-                        rx += 1;
+
                     }
-                    ry += 1;
-                    println!();
                 }
             }
+
+            break;
         }
-
-        print_grid!();
-
-
-        let sx = x;
-        let sy = y;
-        visited.push((x, y));
-
-        match grid[y][x] {
-            Trace::Horizontal  => visited.push((x + 1, y)),
-            Trace::Vertical    => visited.push((x, y + 1)),
-            Trace::TopLeft     => visited.push((x - 1, y)),
-            Trace::TopRight    => visited.push((x + 1, y)),
-            Trace::BottomRight => visited.push((x + 1, y)),
-            Trace::BottomLeft  => visited.push((x - 1, y)),
-            _ => unreachable!()
-        }
-
-        let mut guesses: Vec<(usize, Vec<Trace>)> = vec![];
-
-        let mut rewind = false;
-
-        while visited.len() < width * height {
-            let (lx, ly) = visited[visited.len() - 2];
-            let (x, y) = visited[visited.len() - 1];
-
-            if rewind || x >= width || y >= height || (x == sx && y == sy) || visited[0..visited.len() - 1].contains(&(x, y)) {
-                rewind = false;
-                if x == sx && y == sy {
-                    println!("FOUND A LOOP {}", visited.len());
-                    std::thread::sleep(std::time::Duration::from_secs(5));
-                }
-
-                print_grid!();
-                //println!("Repeating! {:?} {:?}", visited, guesses);
-                while guesses.len() > 0 {
-                    let (last_point, mut next_guess) = guesses.pop().unwrap();
-                    while visited.len() > last_point {
-                        visited.pop().unwrap();
-                    }
-                    let (x, y) = visited[visited.len() - 1];
-                    //println!("{:?} {} {:?}", grid[y][x], last_point, visited);
-                    if next_guess.len() > 0 {
-                        grid[y][x] = next_guess.pop().unwrap();
-                        guesses.push((visited.len(), next_guess));
-                        break;
-                    } else {
-                        grid[y][x] = Trace::Unknown;
-                    }
-                }
-                continue;
-            }
-
-            match (grid[ly][lx], grid[y][x]) {
-                (Trace::Horizontal, Trace::Vertical) => rewind = true,
-                (Trace::Vertical, Trace::Horizontal) => rewind = true,
-                (Trace::TopLeft, Trace::TopLeft) => rewind = true,
-                (Trace::TopRight, Trace::TopRight) => rewind = true,
-                (Trace::BottomLeft, Trace::BottomLeft) => rewind = true,
-                (Trace::BottomRight, Trace::BottomRight) => rewind = true,
-                _ => {}
-            }
-
-            if rewind { 
-                continue;
-            }
-
-            match grid[y][x] {
-                Trace::Horizontal => {
-                    if lx + 1 == x {
-                        visited.push((x + 1, y));
-                    } else if x > 0 {
-                        visited.push((x - 1, y));
-                    } else {
-                        rewind = true;
-                    }
-                },
-                Trace::Vertical => {
-                    if ly + 1 == y {
-                        visited.push((x, y + 1));
-                    } else if y > 0 {
-                        visited.push((x, y - 1));
-                    } else {
-                        rewind = true;
-                    }
-                },
-                Trace::TopLeft => {
-                    if lx + 1 == x {
-                        if y > 0 {
-                            visited.push((x, y - 1));
-                        } else {
-                            rewind = true;
-                        }
-                    } else {
-                        if x > 0 {
-                            visited.push((x - 1, y));
-                        } else {
-                            rewind = true;
-                        }
-                    }
-                },
-                Trace::TopRight => {
-                    if x + 1 == lx {
-                        if y > 0 {
-                            visited.push((x, y - 1));
-                        } else {
-                            rewind = true;
-                        }
-                    } else {
-                        visited.push((x + 1, y));
-                    }
-                },
-                Trace::BottomLeft => {
-                    if lx + 1 == x {
-                        visited.push((x, y + 1));
-                    } else if x > 0 {
-                        visited.push((x - 1, y));
-                    } else {
-                        rewind = true;
-                    }
-                },
-                Trace::BottomRight => {
-                    if x + 1 == lx {
-                        visited.push((x, y + 1));
-                    } else {
-                        visited.push((x + 1, y));
-                    }
-                },
-                Trace::Unknown => {
-                    //println!("Unknown found: {:?} {:?} {},{} {},{}", visited, grid[ly][lx], x, y, lx, ly);
-                    let (set, pos) = match grid[ly][lx] {
-                        Trace::Horizontal  => {
-                            if lx + 1 == x {
-                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
-                            } else {
-                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
-                            }
-                        },
-                        Trace::Vertical    => {
-                            if ly + 1 == y {
-                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
-                            } else {
-                                (Trace::Vertical, vec![Trace::BottomLeft, Trace::BottomRight])
-                            }
-                        },
-                        Trace::BottomLeft  => {
-                            if x + 1 == lx {
-                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
-                            } else {
-                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
-                            }
-                        },
-                        Trace::BottomRight  => {
-                            if lx + 1 == x {
-                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
-                            } else {
-                                (Trace::Vertical  , vec![Trace::TopLeft, Trace::TopRight])
-                            }
-                        },
-                        Trace::TopLeft  => {
-                            if x + 1 == lx {
-                                (Trace::Horizontal, vec![Trace::BottomRight, Trace::TopRight])
-                            } else {
-                                (Trace::Vertical  , vec![Trace::BottomLeft, Trace::BottomRight])
-                            }
-                        },
-                        Trace::TopRight  => {
-                            if lx + 1 == x {
-                                (Trace::Horizontal, vec![Trace::BottomLeft, Trace::TopLeft])
-                            } else {
-                                (Trace::Vertical  , vec![Trace::BottomLeft, Trace::BottomRight])
-                            }
-                        },
-                        _ => unreachable!()
-                    };
-                    grid[y][x] = set;
-                    guesses.push((visited.len(), pos));
-                },
-                Trace::Obstacle => {
-                    rewind = true;
-                }
-            }
-        }
-        //let mut guesses = Vec::new();
     });
     // }}}
 
